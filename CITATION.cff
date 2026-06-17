@@ -1,0 +1,68 @@
+cff-version: 1.2.0
+message: "If you use this software, please cite it as below."
+title: "nn-vs-bs: From-scratch Black-Scholes vs a small neural net, compared honestly on reprice error"
+abstract: >-
+  A pure, typed Python implementation of the European Black-Scholes-Merton pricer
+  (price, Greeks, and an implied-volatility solver) benchmarked against a small
+  scikit-learn MLP exported to ONNX and served by onnxruntime (no torch). The
+  comparison is reprice error only: out-of-sample RMSE/MAE plus a Diebold-Mariano
+  test, with strict leakage guards (implied volatility is never a feature; real
+  chains are split by quote date with an embargo; the scaler is fit on the train
+  fold only). On synthetic Black-Scholes data the neural net can at best recover the
+  Black-Scholes surface (a convergence check, not an improvement); on real chains,
+  constant-volatility Black-Scholes misprices the volatility smile. No tradable P&L,
+  Sharpe, or DSR is ever claimed.
+type: software
+version: 0.1.0
+date-released: "2026-06-18"
+license: MIT
+repository-code: "https://github.com/FatihHekim0glu/nn-vs-bs"
+url: "https://fatihhekimoglu.com"
+authors:
+  - family-names: "FatihHekim0glu"
+keywords:
+  - black-scholes
+  - options
+  - neural-network
+  - implied-volatility
+  - volatility-smile
+  - quantitative-finance
+  - onnx
+  - diebold-mariano
+  - leakage-free
+references:
+  - type: article
+    title: "The Pricing of Options and Corporate Liabilities"
+    authors:
+      - family-names: "Black"
+        given-names: "Fischer"
+      - family-names: "Scholes"
+        given-names: "Myron"
+    journal: "Journal of Political Economy"
+    volume: 81
+    issue: 3
+    year: 1973
+  - type: article
+    title: "Implied Volatility Functions: Empirical Tests"
+    authors:
+      - family-names: "Dumas"
+        given-names: "Bernard"
+      - family-names: "Fleming"
+        given-names: "Jeff"
+      - family-names: "Whaley"
+        given-names: "Robert E."
+    journal: "The Journal of Finance"
+    volume: 53
+    issue: 6
+    year: 1998
+  - type: article
+    title: "Comparing Predictive Accuracy"
+    authors:
+      - family-names: "Diebold"
+        given-names: "Francis X."
+      - family-names: "Mariano"
+        given-names: "Roberto S."
+    journal: "Journal of Business & Economic Statistics"
+    volume: 13
+    issue: 3
+    year: 1995
