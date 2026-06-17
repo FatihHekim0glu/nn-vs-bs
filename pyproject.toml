@@ -1,0 +1,208 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "nn-vs-bs"
+version = "0.1.0"
+description = "From-scratch Black-Scholes (price + Greeks + implied vol) vs a small neural net, compared honestly on reprice error. On synthetic BS data the NN can only RECOVER the BS surface (a sanity check, not an edge); on real chains, constant-vol BS misprices the smile. Reprice RMSE/MAE + Diebold-Mariano only — no tradable P&L is claimed."
+readme = "README.md"
+requires-python = ">=3.11"
+license = { text = "MIT" }
+authors = [{ name = "FatihHekim0glu" }]
+keywords = [
+    "black-scholes",
+    "options",
+    "neural-network",
+    "implied-volatility",
+    "volatility-smile",
+    "quantitative-finance",
+    "onnx",
+    "diebold-mariano",
+    "leakage-free",
+]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Intended Audience :: Financial and Insurance Industry",
+    "Intended Audience :: Science/Research",
+    "License :: OSI Approved :: MIT License",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: Office/Business :: Financial :: Investment",
+    "Topic :: Scientific/Engineering :: Artificial Intelligence",
+    "Typing :: Typed",
+]
+dependencies = [
+    "numpy>=1.26",
+]
+
+[project.urls]
+Homepage = "https://fatihhekimoglu.com"
+Repository = "https://github.com/FatihHekim0glu/nn-vs-bs"
+Changelog = "https://github.com/FatihHekim0glu/nn-vs-bs/blob/main/CHANGELOG.md"
+
+[project.optional-dependencies]
+# Pricing kernels, synthetic/real data, feature build, and the honest-statistics
+# layer (the in-process sklearn MLP fit + Diebold-Mariano live here too).
+data = [
+    "numpy>=1.26",
+    "scipy>=1.11",
+    "scikit-learn>=1.3",
+    "statsmodels>=0.14",
+    "pandas>=2.0",
+    "pyarrow>=15.0",
+    "diskcache>=5.6",
+]
+# Lean inference path: onnxruntime + numpy ONLY (the container — NEVER torch).
+serve = [
+    "onnxruntime>=1.17",
+]
+# Offline export path: convert the fitted sklearn MLP Pipeline to ONNX (NO torch).
+nn = [
+    "skl2onnx>=1.16",
+    "onnx>=1.16",
+]
+# Plotly figure builders (figures serialize to {data, layout} JSON).
+viz = [
+    "plotly>=5.20",
+    "kaleido>=0.2.1",
+]
+# Developer + parity-oracle + lint/type/test stack. Includes the lean serve stack
+# (onnxruntime) and the onnx builder so the serve / export / parity tests run in CI
+# WITHOUT torch. py_vollib is the independent Black-Scholes parity oracle.
+dev = [
+    "pytest>=8.0",
+    "pytest-cov>=5.0",
+    "hypothesis>=6.100",
+    "ruff>=0.5",
+    "mypy>=1.10",
+    "pandas-stubs>=2.0",
+    "typer>=0.12",
+    "onnxruntime>=1.17",
+    "skl2onnx>=1.16",
+    "onnx>=1.16",
+    "py_vollib>=1.0.1",
+]
+
+[project.scripts]
+nn-vs-bs = "nnvsbs.cli:main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/nnvsbs"]
+# Ship the committed ONNX artifact(s) inside the wheel.
+artifacts = ["src/nnvsbs/artifacts/*.onnx"]
+
+[tool.hatch.build.targets.sdist]
+include = [
+    "src/nnvsbs",
+    "tests",
+    "README.md",
+    "CHANGELOG.md",
+    "LICENSE",
+]
+
+# --------------------------------------------------------------------------- #
+# Ruff                                                                        #
+# --------------------------------------------------------------------------- #
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = [
+    "E",    # pycodestyle errors
+    "F",    # pyflakes
+    "I",    # isort
+    "N",    # pep8-naming
+    "UP",   # pyupgrade
+    "B",    # flake8-bugbear
+    "SIM",  # flake8-simplify
+    "RUF",  # ruff-specific
+    "NPY",  # numpy-specific
+    "PD",   # pandas-vet
+]
+ignore = [
+    "E501",    # line length handled by formatter
+]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["N802", "N803", "N806"]  # math-style names (S, K, T, N) in tests
+
+[tool.ruff.lint.pep8-naming]
+# Math-style single-capital option names (spot S, strike K, expiry T) are intentional.
+extend-ignore-names = ["S", "K", "T", "N"]
+
+# --------------------------------------------------------------------------- #
+# mypy (strict)                                                               #
+# --------------------------------------------------------------------------- #
+[tool.mypy]
+python_version = "3.11"
+strict = true
+warn_unused_configs = true
+warn_redundant_casts = true
+warn_unused_ignores = true
+disallow_untyped_defs = true
+disallow_incomplete_defs = true
+no_implicit_optional = true
+show_error_codes = true
+files = ["src/nnvsbs"]
+
+# Documented pandas override: pandas-stubs is incomplete for some DataFrame
+# operations; we accept untyped pandas internals at the boundary while keeping
+# our own signatures strictly typed. (House convention: curated pandas suppression.)
+[[tool.mypy.overrides]]
+module = ["pandas.*"]
+follow_imports = "skip"
+disallow_untyped_defs = false
+
+[[tool.mypy.overrides]]
+module = [
+    "scipy.*",
+    "sklearn.*",
+    "statsmodels.*",
+    "skl2onnx.*",
+    "onnx.*",
+    "onnxruntime.*",
+    "diskcache.*",
+    "plotly.*",
+    "typer.*",
+    "yfinance.*",
+    "py_vollib.*",
+]
+ignore_missing_imports = true
+
+# --------------------------------------------------------------------------- #
+# pytest                                                                       #
+# --------------------------------------------------------------------------- #
+[tool.pytest.ini_options]
+minversion = "8.0"
+testpaths = ["tests"]
+addopts = "-ra --strict-markers --strict-config"
+markers = [
+    "unit: fast isolated unit tests",
+    "property: Hypothesis property-based invariant tests",
+    "parity: validation against an independent reference (py_vollib, ONNX vs sklearn)",
+    "regression: pinned-snapshot / locked-behaviour tests (synthetic-NN convergence)",
+    "integration: end-to-end pipeline tests (synthetic train -> ONNX -> serve -> compare)",
+    "slow: long-running tests (the sklearn MLP fit / ONNX export path)",
+]
+
+# --------------------------------------------------------------------------- #
+# Coverage                                                                     #
+# --------------------------------------------------------------------------- #
+[tool.coverage.run]
+branch = true
+source = ["nnvsbs"]
+
+[tool.coverage.report]
+fail_under = 85
+show_missing = true
+exclude_lines = [
+    "pragma: no cover",
+    "raise NotImplementedError",
+    "if TYPE_CHECKING:",
+    "@overload",
+]
