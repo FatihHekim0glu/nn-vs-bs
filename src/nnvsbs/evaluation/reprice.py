@@ -20,10 +20,59 @@ from __future__ import annotations
 from dataclasses import asdict, dataclass
 from typing import TYPE_CHECKING, Any
 
+import numpy as np
+
+from nnvsbs._exceptions import ValidationError
 from nnvsbs._typing import FloatArray
 
 if TYPE_CHECKING:  # pragma: no cover - typing only
     import pandas as pd
+
+
+def _as_finite_1d(values: object, *, name: str) -> FloatArray:
+    """Coerce ``values`` to a finite, non-empty 1-D float64 array.
+
+    Parameters
+    ----------
+    values:
+        A sequence/array of scalars (prices, errors, moneyness).
+    name:
+        Human-readable label used in error messages.
+
+    Returns
+    -------
+    FloatArray
+        A 1-D float64 array (a fresh copy; the caller's input is untouched).
+
+    Raises
+    ------
+    ValidationError
+        If ``values`` is not 1-dimensional, is empty, or contains any non-finite
+        entry (NaN or +/-inf).
+    """
+    arr = np.asarray(values, dtype="float64")
+    if arr.ndim != 1:
+        raise ValidationError(f"{name} must be 1-dimensional, got ndim={arr.ndim}.")
+    if arr.size == 0:
+        raise ValidationError(f"{name} must be non-empty.")
+    if not bool(np.isfinite(arr).all()):
+        raise ValidationError(f"{name} contains non-finite values (NaN or inf).")
+    return arr
+
+
+def _require_aligned(target: FloatArray, predicted: FloatArray) -> None:
+    """Assert ``target`` and ``predicted`` are the same length.
+
+    Raises
+    ------
+    ValidationError
+        If the two arrays differ in length.
+    """
+    if target.shape[0] != predicted.shape[0]:
+        raise ValidationError(
+            "target and predicted must be the same length, "
+            f"got {target.shape[0]} and {predicted.shape[0]}."
+        )
 
 
 @dataclass(frozen=True, slots=True)
@@ -86,7 +135,14 @@ def reprice_errors(
     NotImplementedError
         This is a typed stub.
     """
-    raise NotImplementedError
+    tgt = _as_finite_1d(target, name="target")
+    pred = _as_finite_1d(predicted, name="predicted")
+    _require_aligned(tgt, pred)
+
+    err = pred - tgt
+    rmse = float(np.sqrt(np.mean(err * err)))
+    mae = float(np.mean(np.abs(err)))
+    return RepriceErrors(rmse=rmse, mae=mae, n_quotes=int(tgt.shape[0]), label=str(label))
 
 
 def reprice_errors_by_moneyness(
@@ -129,4 +185,53 @@ def reprice_errors_by_moneyness(
     NotImplementedError
         This is a typed stub.
     """
-    raise NotImplementedError
+    import pandas as pd
+
+    if n_bins < 1:
+        raise ValidationError(f"n_bins must be >= 1, got {n_bins}.")
+
+    tgt = _as_finite_1d(target, name="target")
+    pred = _as_finite_1d(predicted, name="predicted")
+    mny = _as_finite_1d(moneyness, name="moneyness")
+    _require_aligned(tgt, pred)
+    if mny.shape[0] != tgt.shape[0]:
+        raise ValidationError(
+            f"moneyness must align with target, got {mny.shape[0]} and {tgt.shape[0]}."
+        )
+
+    err = pred - tgt
+    lo = float(mny.min())
+    hi = float(mny.max())
+    # A degenerate range (all-equal moneyness, or a single bin requested) collapses
+    # to one bin spanning the whole sample; otherwise cut on equal-width edges.
+    if n_bins == 1 or hi <= lo:
+        edges = np.array([lo, hi], dtype="float64")
+        bin_idx = np.zeros(tgt.shape[0], dtype="int64")
+    else:
+        edges = np.linspace(lo, hi, n_bins + 1)
+        # ``right=True`` then clip so the maximum lands in the last bin (not n_bins).
+        bin_idx = np.clip(np.searchsorted(edges, mny, side="left") - 1, 0, n_bins - 1)
+
+    rows: list[dict[str, float]] = []
+    n_effective = 1 if (n_bins == 1 or hi <= lo) else n_bins
+    for b in range(n_effective):
+        mask = bin_idx == b
+        count = int(mask.sum())
+        mid = float(0.5 * (edges[b] + edges[b + 1]))
+        if count == 0:
+            rows.append({"moneyness_mid": mid, "rmse": float("nan"), "mae": float("nan"), "n": 0.0})
+            continue
+        e = err[mask]
+        rows.append(
+            {
+                "moneyness_mid": mid,
+                "rmse": float(np.sqrt(np.mean(e * e))),
+                "mae": float(np.mean(np.abs(e))),
+                "n": float(count),
+            }
+        )
+
+    frame = pd.DataFrame(rows, columns=["moneyness_mid", "rmse", "mae", "n"])
+    frame["n"] = frame["n"].astype("int64")
+    frame.attrs["label"] = str(label)
+    return frame

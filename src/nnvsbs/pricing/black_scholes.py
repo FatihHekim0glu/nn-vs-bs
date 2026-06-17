@@ -18,12 +18,53 @@ Importing this module has no side effects.
 from __future__ import annotations
 
 from dataclasses import asdict, dataclass
-from typing import Any, Literal
+from typing import Any, Literal, get_args
 
+import numpy as np
+from scipy.stats import norm
+
+from nnvsbs._exceptions import ValidationError
 from nnvsbs._typing import FloatArray
 
 #: Option right: ``"call"`` or ``"put"``.
 OptionKind = Literal["call", "put"]
+
+#: The accepted option-right strings, derived from :data:`OptionKind`.
+_VALID_KINDS: frozenset[str] = frozenset(get_args(OptionKind))
+
+
+def _check_kind(kind: str) -> None:
+    """Raise :class:`ValidationError` if ``kind`` is not a known option right."""
+    if kind not in _VALID_KINDS:
+        valid = ", ".join(sorted(_VALID_KINDS))
+        raise ValidationError(f"kind must be one of {{{valid}}}, got {kind!r}.")
+
+
+def _positive(value: FloatArray, *, name: str) -> FloatArray:
+    """Validate that every element of ``value`` is strictly positive.
+
+    Parameters
+    ----------
+    value:
+        A float64 array of option parameters.
+    name:
+        Human-readable label used in the error message.
+
+    Returns
+    -------
+    FloatArray
+        ``value`` unchanged (returned for convenient chaining).
+
+    Raises
+    ------
+    ValidationError
+        If ``value`` contains a NaN or a non-positive entry.
+    """
+    if bool(np.isnan(value).any()):
+        raise ValidationError(f"{name} contains NaN values.")
+    if bool((value <= 0.0).any()):
+        raise ValidationError(f"{name} must be strictly positive.")
+    return value
 
 
 def _d1_d2(
@@ -47,13 +88,11 @@ def _d1_d2(
     -------
     tuple[FloatArray, FloatArray]
         The ``d1`` and ``d2`` arrays.
-
-    Raises
-    ------
-    NotImplementedError
-        This is a typed stub.
     """
-    raise NotImplementedError
+    vol_sqrt_t = sigma * np.sqrt(t)
+    d1 = (np.log(s / k) + (r - q + 0.5 * sigma * sigma) * t) / vol_sqrt_t
+    d2 = d1 - vol_sqrt_t
+    return np.asarray(d1, dtype=np.float64), np.asarray(d2, dtype=np.float64)
 
 
 def bs_price(
@@ -88,10 +127,20 @@ def bs_price(
     ------
     ValidationError
         If any of ``s, k, t, sigma`` is non-positive or ``kind`` is unknown.
-    NotImplementedError
-        This is a typed stub.
     """
-    raise NotImplementedError
+    _check_kind(kind)
+    s, k, t, sigma = _validate_core(s, k, t, sigma)
+    r = _as_float_array(r, name="r")
+    q = _as_float_array(q, name="q")
+
+    d1, d2 = _d1_d2(s, k, t, r, q, sigma)
+    disc_s = s * np.exp(-q * t)
+    disc_k = k * np.exp(-r * t)
+    if kind == "call":
+        price = disc_s * norm.cdf(d1) - disc_k * norm.cdf(d2)
+    else:
+        price = disc_k * norm.cdf(-d2) - disc_s * norm.cdf(-d1)
+    return np.asarray(price, dtype=np.float64)
 
 
 def bs_delta(
@@ -121,10 +170,18 @@ def bs_delta(
 
     Raises
     ------
-    NotImplementedError
-        This is a typed stub.
+    ValidationError
+        If any of ``s, k, t, sigma`` is non-positive or ``kind`` is unknown.
     """
-    raise NotImplementedError
+    _check_kind(kind)
+    s, k, t, sigma = _validate_core(s, k, t, sigma)
+    r = _as_float_array(r, name="r")
+    q = _as_float_array(q, name="q")
+
+    d1, _ = _d1_d2(s, k, t, r, q, sigma)
+    disc = np.exp(-q * t)
+    delta = disc * norm.cdf(d1) if kind == "call" else disc * (norm.cdf(d1) - 1.0)
+    return np.asarray(delta, dtype=np.float64)
 
 
 def bs_gamma(
@@ -149,10 +206,16 @@ def bs_gamma(
 
     Raises
     ------
-    NotImplementedError
-        This is a typed stub.
+    ValidationError
+        If any of ``s, k, t, sigma`` is non-positive.
     """
-    raise NotImplementedError
+    s, k, t, sigma = _validate_core(s, k, t, sigma)
+    r = _as_float_array(r, name="r")
+    q = _as_float_array(q, name="q")
+
+    d1, _ = _d1_d2(s, k, t, r, q, sigma)
+    gamma = np.exp(-q * t) * norm.pdf(d1) / (s * sigma * np.sqrt(t))
+    return np.asarray(gamma, dtype=np.float64)
 
 
 def bs_vega(
@@ -177,10 +240,16 @@ def bs_vega(
 
     Raises
     ------
-    NotImplementedError
-        This is a typed stub.
+    ValidationError
+        If any of ``s, k, t, sigma`` is non-positive.
     """
-    raise NotImplementedError
+    s, k, t, sigma = _validate_core(s, k, t, sigma)
+    r = _as_float_array(r, name="r")
+    q = _as_float_array(q, name="q")
+
+    d1, _ = _d1_d2(s, k, t, r, q, sigma)
+    vega = s * np.exp(-q * t) * norm.pdf(d1) * np.sqrt(t)
+    return np.asarray(vega, dtype=np.float64)
 
 
 def bs_theta(
@@ -209,10 +278,23 @@ def bs_theta(
 
     Raises
     ------
-    NotImplementedError
-        This is a typed stub.
+    ValidationError
+        If any of ``s, k, t, sigma`` is non-positive or ``kind`` is unknown.
     """
-    raise NotImplementedError
+    _check_kind(kind)
+    s, k, t, sigma = _validate_core(s, k, t, sigma)
+    r = _as_float_array(r, name="r")
+    q = _as_float_array(q, name="q")
+
+    d1, d2 = _d1_d2(s, k, t, r, q, sigma)
+    disc_s = s * np.exp(-q * t)
+    disc_k = k * np.exp(-r * t)
+    term_gamma = -disc_s * norm.pdf(d1) * sigma / (2.0 * np.sqrt(t))
+    if kind == "call":
+        theta = term_gamma - r * disc_k * norm.cdf(d2) + q * disc_s * norm.cdf(d1)
+    else:
+        theta = term_gamma + r * disc_k * norm.cdf(-d2) - q * disc_s * norm.cdf(-d1)
+    return np.asarray(theta, dtype=np.float64)
 
 
 def bs_rho(
@@ -241,10 +323,18 @@ def bs_rho(
 
     Raises
     ------
-    NotImplementedError
-        This is a typed stub.
+    ValidationError
+        If any of ``s, k, t, sigma`` is non-positive or ``kind`` is unknown.
     """
-    raise NotImplementedError
+    _check_kind(kind)
+    s, k, t, sigma = _validate_core(s, k, t, sigma)
+    r = _as_float_array(r, name="r")
+    q = _as_float_array(q, name="q")
+
+    _, d2 = _d1_d2(s, k, t, r, q, sigma)
+    disc_k = k * t * np.exp(-r * t)
+    rho = disc_k * norm.cdf(d2) if kind == "call" else -disc_k * norm.cdf(-d2)
+    return np.asarray(rho, dtype=np.float64)
 
 
 @dataclass(frozen=True, slots=True)
@@ -297,10 +387,27 @@ class BlackScholesGreeks:
 
         Raises
         ------
-        NotImplementedError
-            This is a typed stub.
+        ValidationError
+            If any of ``s, k, t, sigma`` is non-positive or ``kind`` is unknown.
         """
-        raise NotImplementedError
+        _check_kind(kind)
+        # Promote the scalar inputs to 0-D float64 arrays so the (array-typed)
+        # vectorized kernels receive their declared ``FloatArray`` argument type.
+        sa = _as_float_array(s, name="s")
+        ka = _as_float_array(k, name="k")
+        ta = _as_float_array(t, name="t")
+        ra = _as_float_array(r, name="r")
+        qa = _as_float_array(q, name="q")
+        va = _as_float_array(sigma, name="sigma")
+        return cls(
+            price=float(bs_price(sa, ka, ta, ra, qa, va, kind=kind)),
+            delta=float(bs_delta(sa, ka, ta, ra, qa, va, kind=kind)),
+            gamma=float(bs_gamma(sa, ka, ta, ra, qa, va)),
+            vega=float(bs_vega(sa, ka, ta, ra, qa, va)),
+            theta=float(bs_theta(sa, ka, ta, ra, qa, va, kind=kind)),
+            rho=float(bs_rho(sa, ka, ta, ra, qa, va, kind=kind)),
+            kind=kind,
+        )
 
     def to_dict(self) -> dict[str, Any]:
         """Return a plain, JSON-serializable ``dict`` of the Greek bundle."""
@@ -328,7 +435,42 @@ def _as_float_array(value: object, *, name: str) -> FloatArray:
 
     Raises
     ------
-    NotImplementedError
-        This is a typed stub.
+    ValidationError
+        If ``value`` cannot be interpreted as float64 numeric data.
     """
-    raise NotImplementedError
+    try:
+        arr = np.asarray(value, dtype=np.float64)
+    except (TypeError, ValueError) as exc:
+        raise ValidationError(f"{name} must be numeric (float-coercible), got {value!r}.") from exc
+    return arr
+
+
+def _validate_core(
+    s: FloatArray,
+    k: FloatArray,
+    t: FloatArray,
+    sigma: FloatArray,
+) -> tuple[FloatArray, FloatArray, FloatArray, FloatArray]:
+    """Coerce and domain-check the four strictly-positive Black-Scholes inputs.
+
+    Parameters
+    ----------
+    s, k, t, sigma:
+        Spot, strike, time-to-expiry (years), and volatility. Each must coerce to
+        finite float64 data with every entry strictly positive.
+
+    Returns
+    -------
+    tuple[FloatArray, FloatArray, FloatArray, FloatArray]
+        The validated ``(s, k, t, sigma)`` arrays.
+
+    Raises
+    ------
+    ValidationError
+        If any input is non-numeric, contains NaN, or has a non-positive entry.
+    """
+    s_arr = _positive(_as_float_array(s, name="s"), name="s")
+    k_arr = _positive(_as_float_array(k, name="k"), name="k")
+    t_arr = _positive(_as_float_array(t, name="t"), name="t")
+    sigma_arr = _positive(_as_float_array(sigma, name="sigma"), name="sigma")
+    return s_arr, k_arr, t_arr, sigma_arr

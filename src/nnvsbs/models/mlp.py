@@ -26,6 +26,9 @@ from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal
 
+import numpy as np
+
+from nnvsbs._exceptions import ValidationError
 from nnvsbs._typing import FeatureFrameLike, FloatArray
 
 if TYPE_CHECKING:  # pragma: no cover - typing only
@@ -58,11 +61,11 @@ class MLPConfig:
         Master RNG seed for the MLP weight initialization and Adam shuffling.
     """
 
-    hidden_layer_sizes: tuple[int, ...] = (64, 32)
+    hidden_layer_sizes: tuple[int, ...] = (128, 64, 32)
     activation: Literal["relu", "tanh", "logistic"] = "relu"
-    alpha: float = 1e-4
-    learning_rate_init: float = 1e-3
-    max_iter: int = 500
+    alpha: float = 1e-5
+    learning_rate_init: float = 2e-3
+    max_iter: int = 3000
     target: Target = "price"
     seed: int = 7
     extra: dict[str, Any] = field(default_factory=dict)
@@ -93,13 +96,26 @@ def build_mlp_pipeline(config: MLPConfig | None = None) -> Pipeline:
     -------
     sklearn.pipeline.Pipeline
         An unfitted ``Pipeline([("scaler", StandardScaler()), ("mlp", MLPRegressor(...))])``.
-
-    Raises
-    ------
-    NotImplementedError
-        This is a typed stub.
     """
-    raise NotImplementedError
+    from sklearn.neural_network import MLPRegressor
+    from sklearn.pipeline import Pipeline
+    from sklearn.preprocessing import StandardScaler
+
+    cfg = config if config is not None else MLPConfig()
+
+    mlp = MLPRegressor(
+        hidden_layer_sizes=tuple(cfg.hidden_layer_sizes),
+        activation=cfg.activation,
+        alpha=cfg.alpha,
+        learning_rate_init=cfg.learning_rate_init,
+        max_iter=cfg.max_iter,
+        solver="adam",
+        random_state=cfg.seed,
+        **dict(cfg.extra),
+    )
+    # The scaler is the FIRST step so a later ``fit(X_train, y_train)`` standardizes
+    # on TRAIN statistics only; ``predict(X_test)`` merely applies them.
+    return Pipeline([("scaler", StandardScaler()), ("mlp", mlp)])
 
 
 def export_pipeline_to_onnx(
@@ -132,10 +148,27 @@ def export_pipeline_to_onnx(
     ------
     ValidationError
         If ``n_features`` is non-positive or ``pipeline`` is not fitted.
-    NotImplementedError
-        This is a typed stub.
     """
-    raise NotImplementedError
+    from skl2onnx import convert_sklearn
+    from skl2onnx.common.data_types import FloatTensorType
+    from sklearn.exceptions import NotFittedError
+    from sklearn.utils.validation import check_is_fitted
+
+    if n_features <= 0:
+        raise ValidationError(f"n_features must be positive, got {n_features}.")
+
+    try:
+        check_is_fitted(pipeline.named_steps["mlp"])
+    except NotFittedError as exc:
+        raise ValidationError("pipeline must be fitted before ONNX export.") from exc
+
+    initial_types = [("input", FloatTensorType([None, n_features]))]
+    onnx_model = convert_sklearn(pipeline, initial_types=initial_types)
+
+    out = Path(out_path)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_bytes(onnx_model.SerializeToString())
+    return out
 
 
 def predict_pipeline(pipeline: Pipeline, features: FeatureFrameLike) -> FloatArray:
@@ -158,7 +191,41 @@ def predict_pipeline(pipeline: Pipeline, features: FeatureFrameLike) -> FloatArr
 
     Raises
     ------
-    NotImplementedError
-        This is a typed stub.
+    ValidationError
+        If ``features`` is not a 2-D matrix.
     """
-    raise NotImplementedError
+    matrix = _as_feature_matrix(features)
+    preds = np.asarray(pipeline.predict(matrix), dtype="float64")
+    return np.ravel(preds)
+
+
+def _as_feature_matrix(features: FeatureFrameLike) -> FloatArray:
+    """Coerce a feature frame / array to a contiguous 2-D float64 matrix.
+
+    Accepts the ordered :data:`nnvsbs.features.build.FEATURE_COLUMNS` as a pandas
+    ``DataFrame`` or a 2-D ndarray. The sklearn forward pass runs on this float64
+    matrix; the ONNX serve path casts the same values to float32 itself, and the
+    parity test's ``1e-5`` tolerance absorbs the float32 round-off.
+
+    Parameters
+    ----------
+    features:
+        A ``(n_samples, n_features)`` DataFrame or ndarray.
+
+    Returns
+    -------
+    FloatArray
+        A 2-D contiguous ``float64`` matrix.
+
+    Raises
+    ------
+    ValidationError
+        If the coerced array is not 2-dimensional.
+    """
+    import pandas as pd
+
+    arr = features.to_numpy() if isinstance(features, pd.DataFrame) else np.asarray(features)
+    matrix = np.ascontiguousarray(arr, dtype="float64")
+    if matrix.ndim != 2:
+        raise ValidationError(f"features must be a 2-D matrix, got ndim={matrix.ndim}.")
+    return matrix

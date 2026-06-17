@@ -46,19 +46,31 @@ def test_no_heavy_engine_imported_at_module_load() -> None:
     Importing ``nnvsbs`` (and every submodule) must not drag in torch, onnxruntime,
     onnx, skl2onnx, scikit-learn, or tensorflow — they are lazily imported inside
     the train/serve/export functions only.
+
+    This runs in a CLEAN SUBPROCESS so the check is immune to other tests that have
+    already imported the heavy engines into this process's ``sys.modules`` (the slow
+    train/serve tests do). A fresh interpreter is the only honest way to observe what
+    ``import nnvsbs`` alone pulls in.
     """
-    forbidden = ("torch", "onnxruntime", "skl2onnx", "tensorflow")
-    # Drop any pre-imported copies so we observe a clean import of our package.
-    for mod in list(sys.modules):
-        if mod == "nnvsbs" or mod.startswith("nnvsbs."):
-            del sys.modules[mod]
+    import subprocess
 
-    import nnvsbs  # noqa: F401  (import is the thing under test)
-
-    for engine in forbidden:
-        assert engine not in sys.modules, (
-            f"{engine} was imported at nnvsbs import time — it must be lazy-only."
-        )
+    forbidden = ("torch", "onnxruntime", "onnx", "skl2onnx", "sklearn", "tensorflow")
+    probe = (
+        "import sys; import nnvsbs; "
+        f"bad=[m for m in {forbidden!r} if m in sys.modules]; "
+        "print(','.join(bad)); "
+        "sys.exit(1 if bad else 0)"
+    )
+    result = subprocess.run(
+        [sys.executable, "-c", probe],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert result.returncode == 0, (
+        f"heavy engine(s) imported at nnvsbs import time: {result.stdout.strip()!r} "
+        f"(must be lazy-only).\nstderr: {result.stderr}"
+    )
 
 
 @pytest.mark.integration

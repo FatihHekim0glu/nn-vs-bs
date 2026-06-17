@@ -25,12 +25,21 @@ lazily. Importing this module has no side effects.
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, TypeAlias
 
+import numpy as np
+from numpy.typing import NDArray
+
+from nnvsbs._exceptions import InsufficientDataError, LeakageError, ValidationError
 from nnvsbs._typing import FloatArray
 
 if TYPE_CHECKING:  # pragma: no cover - typing only
     import pandas as pd
+
+#: A 1-D array of POSITIONAL row indices (the leakage-free split's output dtype).
+#: The brief's stub typed the split as ``FloatArray``, but index arrays must be
+#: integer to index rows, so the split returns this ``np.intp`` array instead.
+IntpArray: TypeAlias = NDArray[np.intp]
 
 #: The ordered, allowed NN feature columns. NOTE: ``sigma`` here is a
 #: *realized/historical* volatility from the underlying's own returns — it is NOT
@@ -82,10 +91,58 @@ def build_features(
     ------
     ValidationError
         If required input columns are missing or contain non-finite values.
-    NotImplementedError
-        This is a typed stub.
     """
-    raise NotImplementedError
+    import pandas as pd
+
+    if not isinstance(chain, pd.DataFrame):
+        raise ValidationError("build_features expects a pandas DataFrame.")
+
+    required = ("S", "K", "T", "r", "q")
+    missing = [col for col in required if col not in chain.columns]
+    if missing:
+        raise ValidationError(f"chain is missing required column(s): {missing}.")
+    if chain.shape[0] == 0:
+        raise ValidationError("chain must have at least one row.")
+
+    spot = chain["S"].to_numpy(dtype="float64")
+    strike = chain["K"].to_numpy(dtype="float64")
+    expiry = chain["T"].to_numpy(dtype="float64")
+    rate = chain["r"].to_numpy(dtype="float64")
+    div = chain["q"].to_numpy(dtype="float64")
+
+    if bool((spot <= 0.0).any()):
+        raise ValidationError("S (spot) must be strictly positive.")
+    for arr, name in ((spot, "S"), (strike, "K"), (expiry, "T"), (rate, "r"), (div, "q")):
+        if not bool(np.isfinite(arr).all()):
+            raise ValidationError(f"{name} contains non-finite values.")
+
+    # Realized vol: the UNDERLYING's own volatility — never an option inversion.
+    # On real chains it is passed in (estimated from the underlying's return
+    # history); on synthetic data it defaults to the chain's constant ``sigma``.
+    if realized_vol is None:
+        if "sigma" not in chain.columns:
+            raise ValidationError(
+                "realized_vol is None and the chain has no 'sigma' column to derive it from."
+            )
+        realized = chain["sigma"].to_numpy(dtype="float64")
+        if not bool(np.isfinite(realized).all()):
+            raise ValidationError("sigma contains non-finite values.")
+    else:
+        if not np.isfinite(realized_vol):
+            raise ValidationError(f"realized_vol must be finite, got {realized_vol}.")
+        realized = np.full(spot.shape[0], float(realized_vol), dtype="float64")
+
+    features = pd.DataFrame(
+        {
+            "moneyness": strike / spot,
+            "T": expiry,
+            "r": rate,
+            "q": div,
+            "realized_vol": realized,
+        },
+        index=chain.index,
+    )[list(FEATURE_COLUMNS)]
+    return features
 
 
 def assert_no_leakage(features: pd.DataFrame) -> None:
@@ -105,10 +162,14 @@ def assert_no_leakage(features: pd.DataFrame) -> None:
     ------
     LeakageError
         If a forbidden (target-derived) column is present.
-    NotImplementedError
-        This is a typed stub.
     """
-    raise NotImplementedError
+    present = {str(col).lower() for col in features.columns}
+    leaked = sorted(present & FORBIDDEN_FEATURE_COLUMNS)
+    if leaked:
+        raise LeakageError(
+            "target-derived column(s) leaked into the NN feature matrix: "
+            f"{leaked}. Implied vol / price invert the label and must never be features."
+        )
 
 
 def quote_date_group_split(
@@ -116,7 +177,7 @@ def quote_date_group_split(
     *,
     train_frac: float = 0.7,
     embargo: int = 1,
-) -> tuple[FloatArray, FloatArray]:
+) -> tuple[IntpArray, IntpArray]:
     """Split contract indices by QUOTE DATE with an embargo (no future-in-train).
 
     Implements invariant (2): sorts the unique quote dates, assigns the earliest
@@ -136,19 +197,63 @@ def quote_date_group_split(
 
     Returns
     -------
-    tuple[FloatArray, FloatArray]
-        ``(train_idx, test_idx)`` integer index arrays into the chain's rows, with
+    tuple[IntpArray, IntpArray]
+        ``(train_idx, test_idx)`` POSITIONAL integer index arrays into the chain's
+        rows (dtype ``np.intp``), with
         ``max(quote_date[train_idx]) < min(quote_date[test_idx])``.
 
     Raises
     ------
     ValidationError
-        If ``train_frac`` is not in ``(0, 1)``, ``embargo`` is negative, or there
-        are too few unique quote dates to form both folds.
-    NotImplementedError
-        This is a typed stub.
+        If ``train_frac`` is not in ``(0, 1)`` or ``embargo`` is negative.
+    InsufficientDataError
+        If there are too few unique quote dates to form both folds after the
+        embargo.
     """
-    raise NotImplementedError
+    import pandas as pd
+
+    if not 0.0 < train_frac < 1.0:
+        raise ValidationError(f"train_frac must be in (0, 1), got {train_frac}.")
+    if embargo < 0:
+        raise ValidationError(f"embargo must be non-negative, got {embargo}.")
+
+    dates = pd.Series(quote_dates).reset_index(drop=True)
+    if dates.empty:
+        raise InsufficientDataError("quote_dates must be non-empty.")
+
+    unique_dates = np.sort(np.asarray(pd.unique(dates)))
+    n_dates = int(unique_dates.shape[0])
+    # Need at least one train date, ``embargo`` boundary dates, and one test date.
+    if n_dates < embargo + 2:
+        raise InsufficientDataError(
+            f"need at least {embargo + 2} unique quote dates to form train/test folds "
+            f"with embargo={embargo}, got {n_dates}."
+        )
+
+    # Earliest ``train_frac`` of DATES (not rows) form the train fold; the rest are
+    # candidate test dates. Clamp so both folds keep at least one date.
+    n_train_dates = int(np.floor(train_frac * n_dates))
+    n_train_dates = max(1, min(n_train_dates, n_dates - embargo - 1))
+
+    train_dates = unique_dates[:n_train_dates]
+    # Drop ``embargo`` dates straddling the boundary; the remainder is the test fold.
+    test_dates = unique_dates[n_train_dates + embargo :]
+    if test_dates.shape[0] == 0:
+        raise InsufficientDataError(
+            "embargo consumed every candidate test date; reduce embargo or train_frac."
+        )
+
+    positions = np.arange(dates.shape[0], dtype=np.intp)
+    date_values = dates.to_numpy()
+    train_mask = np.isin(date_values, train_dates)
+    test_mask = np.isin(date_values, test_dates)
+
+    train_idx = positions[train_mask]
+    test_idx = positions[test_mask]
+    if train_idx.shape[0] == 0 or test_idx.shape[0] == 0:
+        raise InsufficientDataError("quote-date split produced an empty train or test fold.")
+
+    return train_idx, test_idx
 
 
 def _realized_vol_from_returns(returns: FloatArray, *, periods_per_year: int = 252) -> float:
@@ -172,7 +277,16 @@ def _realized_vol_from_returns(returns: FloatArray, *, periods_per_year: int = 2
 
     Raises
     ------
-    NotImplementedError
-        This is a typed stub.
+    ValidationError
+        If ``returns`` is empty/non-finite or ``periods_per_year`` is non-positive.
     """
-    raise NotImplementedError
+    arr = np.asarray(returns, dtype="float64").ravel()
+    if arr.size == 0:
+        raise ValidationError("returns must be non-empty.")
+    if not bool(np.isfinite(arr).all()):
+        raise ValidationError("returns contains non-finite values.")
+    if periods_per_year <= 0:
+        raise ValidationError(f"periods_per_year must be positive, got {periods_per_year}.")
+    # Sample std (ddof=1) when we have >1 observation; ddof=0 for a single point.
+    ddof = 1 if arr.size > 1 else 0
+    return float(np.std(arr, ddof=ddof) * np.sqrt(periods_per_year))

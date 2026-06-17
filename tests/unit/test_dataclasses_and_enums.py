@@ -39,11 +39,17 @@ def test_diebold_mariano_result_to_dict() -> None:
 
 @pytest.mark.unit
 def test_mlp_config_to_dict_lists_hidden_layers() -> None:
-    """``MLPConfig.to_dict`` serializes the hidden-layer tuple as a list."""
+    """``MLPConfig.to_dict`` serializes the hidden-layer tuple as a JSON-safe list."""
     out = MLPConfig().to_dict()
-    assert out["hidden_layer_sizes"] == [64, 32]
+    # The serialization contract: the tuple becomes a plain list of ints (JSON-safe).
+    assert isinstance(out["hidden_layer_sizes"], list)
+    assert out["hidden_layer_sizes"] == [128, 64, 32]
+    assert all(isinstance(width, int) for width in out["hidden_layer_sizes"])
     assert out["target"] == "price"
     assert out["seed"] == 7
+    # An explicit override round-trips as a list too.
+    custom = MLPConfig(hidden_layer_sizes=(8, 4)).to_dict()
+    assert custom["hidden_layer_sizes"] == [8, 4]
 
 
 @pytest.mark.unit

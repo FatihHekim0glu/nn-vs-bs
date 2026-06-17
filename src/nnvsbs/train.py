@@ -21,8 +21,11 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
+import numpy as np
+
+from nnvsbs._manifest import RunManifest
+
 if TYPE_CHECKING:  # pragma: no cover - typing only
-    from nnvsbs._manifest import RunManifest
     from nnvsbs.models.mlp import MLPConfig
 
 
@@ -98,7 +101,69 @@ def train_synthetic_mlp(
     ------
     ValidationError
         If the request parameters are malformed.
-    NotImplementedError
-        This is a typed stub.
     """
-    raise NotImplementedError
+    from nnvsbs.data.synthetic import generate_synthetic_chain
+    from nnvsbs.features.build import (
+        FEATURE_COLUMNS,
+        assert_no_leakage,
+        build_features,
+        quote_date_group_split,
+    )
+    from nnvsbs.models.mlp import (
+        MLPConfig,
+        build_mlp_pipeline,
+        export_pipeline_to_onnx,
+        predict_pipeline,
+    )
+    from nnvsbs.models.onnx_runtime import default_artifact_path
+
+    cfg = config if config is not None else MLPConfig(seed=seed)
+    destination = Path(out_path) if out_path is not None else default_artifact_path()
+
+    # 1. Generate a seeded synthetic Black-Scholes chain (labels ARE BS prices).
+    chain = generate_synthetic_chain(n_quotes=n_quotes, seed=seed)
+    frame = chain.frame
+
+    # 2. Non-circular features (IV NEVER enters) + the leakage-free quote-date split.
+    features = build_features(frame)
+    assert_no_leakage(features)
+    train_idx, test_idx = quote_date_group_split(frame["quote_date"])
+
+    target = frame["price"].to_numpy(dtype="float64")
+    x_train = features.iloc[train_idx]
+    x_test = features.iloc[test_idx]
+    y_train = target[train_idx]
+    y_test = target[test_idx]
+
+    # 3. Fit the MLP Pipeline on the TRAIN fold only (scaler-on-train-only).
+    pipeline = build_mlp_pipeline(cfg)
+    pipeline.fit(x_train.to_numpy(dtype="float64"), y_train)
+
+    # Reprice RMSE: in-sample (train) and the out-of-sample convergence check (test).
+    train_pred = predict_pipeline(pipeline, x_train)
+    test_pred = predict_pipeline(pipeline, x_test)
+    train_rmse = float(np.sqrt(np.mean((train_pred - y_train) ** 2)))
+    test_rmse = float(np.sqrt(np.mean((test_pred - y_test) ** 2)))
+
+    # 4. Export the fitted Pipeline to ONNX (NO torch) and capture the manifest.
+    artifact_path = export_pipeline_to_onnx(
+        pipeline, n_features=len(FEATURE_COLUMNS), out_path=destination
+    )
+    manifest = RunManifest.capture(
+        config={
+            "n_quotes": int(n_quotes),
+            "seed": int(seed),
+            "mlp": cfg.to_dict(),
+            "feature_columns": list(FEATURE_COLUMNS),
+        },
+        seed=seed,
+    )
+
+    return TrainResult(
+        artifact_path=artifact_path,
+        n_quotes=int(n_quotes),
+        train_rmse=train_rmse,
+        test_rmse=test_rmse,
+        manifest=manifest,
+        extra={"n_train": int(train_idx.shape[0]), "n_test": int(test_idx.shape[0])},
+    )

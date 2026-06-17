@@ -17,6 +17,9 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import numpy as np
+
+from nnvsbs._exceptions import ArtifactError
 from nnvsbs._typing import FeatureFrameLike, FloatArray
 
 #: Directory holding the committed, shipped ONNX artifact(s).
@@ -79,10 +82,23 @@ class OnnxPricer:
         ------
         ArtifactError
             If the artifact file is missing or the session fails to initialize.
-        NotImplementedError
-            This is a typed stub.
         """
-        raise NotImplementedError
+        if self._session is not None:
+            return self
+        if not self._artifact_path.is_file():
+            raise ArtifactError(f"ONNX artifact not found: {self._artifact_path}.")
+        try:
+            import onnxruntime as ort
+
+            self._session = ort.InferenceSession(
+                str(self._artifact_path),
+                providers=["CPUExecutionProvider"],
+            )
+        except Exception as exc:
+            raise ArtifactError(
+                f"failed to initialize onnxruntime session for {self._artifact_path}: {exc}"
+            ) from exc
+        return self
 
     def predict(self, features: FeatureFrameLike) -> FloatArray:
         """Run the ONNX forward pass on a feature matrix (serve path).
@@ -107,7 +123,52 @@ class OnnxPricer:
         ArtifactError
             If the session cannot be loaded or the input shape does not match the
             exported graph signature.
-        NotImplementedError
-            This is a typed stub.
         """
-        raise NotImplementedError
+        self.load()
+        session = self._session
+        if session is None:  # pragma: no cover - load() guarantees a session or raises
+            raise ArtifactError("onnxruntime session is not initialized.")
+
+        matrix = _as_onnx_input(features)
+        input_name = session.get_inputs()[0].name  # type: ignore[attr-defined]
+        try:
+            outputs = session.run(None, {input_name: matrix})  # type: ignore[attr-defined]
+        except Exception as exc:
+            raise ArtifactError(f"ONNX forward pass failed: {exc}") from exc
+        return np.ravel(np.asarray(outputs[0], dtype="float64"))
+
+
+def _as_onnx_input(features: FeatureFrameLike) -> FloatArray:
+    """Coerce a feature frame / array to the float32 2-D tensor onnxruntime expects.
+
+    The exported graph's input is ``float32 (None, n_features)``, so the raw
+    :data:`nnvsbs.features.build.FEATURE_COLUMNS` values are cast to ``float32``
+    here. (The declared :data:`~nnvsbs._typing.FloatArray` alias documents a float
+    numpy array; the concrete tensor handed to onnxruntime is float32.)
+
+    Parameters
+    ----------
+    features:
+        A ``(n_samples, n_features)`` DataFrame or ndarray of RAW (unscaled)
+        features — the graph bakes in the train-fold-fitted scaler.
+
+    Returns
+    -------
+    FloatArray
+        A contiguous 2-D ``float32`` matrix.
+
+    Raises
+    ------
+    ArtifactError
+        If the coerced array is not 2-dimensional.
+    """
+    try:
+        import pandas as pd
+
+        arr = features.to_numpy() if isinstance(features, pd.DataFrame) else np.asarray(features)
+    except ImportError:  # pragma: no cover - pandas is part of the data extra
+        arr = np.asarray(features)
+    matrix = np.ascontiguousarray(arr, dtype="float32")
+    if matrix.ndim != 2:
+        raise ArtifactError(f"features must be a 2-D matrix, got ndim={matrix.ndim}.")
+    return matrix

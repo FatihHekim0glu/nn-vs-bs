@@ -89,7 +89,7 @@ from nnvsbs.pricing.black_scholes import (
     bs_vega,
 )
 from nnvsbs.pricing.iv import implied_volatility
-from nnvsbs.serve import CompareRun, CompareSummary, run_compare
+from nnvsbs.serve import CompareRun, CompareSummary, run_compare, run_nn_vs_bs
 from nnvsbs.train import TrainResult, train_synthetic_mlp
 
 __version__ = "0.1.0"
@@ -148,6 +148,7 @@ __all__ = [
     "reprice_errors",
     "reprice_errors_by_moneyness",
     "run_compare",
+    "run_nn_vs_bs",
     "smile_figure",
     "spawn_substreams",
     "train_synthetic_mlp",

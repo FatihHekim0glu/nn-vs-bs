@@ -21,6 +21,9 @@ from __future__ import annotations
 from dataclasses import asdict, dataclass
 from typing import Any, Literal
 
+import numpy as np
+
+from nnvsbs._exceptions import ValidationError
 from nnvsbs._typing import FloatArray
 
 #: The loss applied to each pricer's reprice error before differencing.
@@ -95,4 +98,54 @@ def diebold_mariano(
     NotImplementedError
         This is a typed stub.
     """
-    raise NotImplementedError
+    from scipy import stats
+
+    e_bs = np.asarray(error_bs, dtype="float64")
+    e_nn = np.asarray(error_nn, dtype="float64")
+    for arr, name in ((e_bs, "error_bs"), (e_nn, "error_nn")):
+        if arr.ndim != 1:
+            raise ValidationError(f"{name} must be 1-dimensional, got ndim={arr.ndim}.")
+        if arr.size == 0:
+            raise ValidationError(f"{name} must be non-empty.")
+        if not bool(np.isfinite(arr).all()):
+            raise ValidationError(f"{name} contains non-finite values (NaN or inf).")
+    if e_bs.shape[0] != e_nn.shape[0]:
+        raise ValidationError(
+            "error_bs and error_nn must be the same length, "
+            f"got {e_bs.shape[0]} and {e_nn.shape[0]}."
+        )
+
+    if loss == "squared":
+        loss_bs = e_bs * e_bs
+        loss_nn = e_nn * e_nn
+    elif loss == "absolute":
+        loss_bs = np.abs(e_bs)
+        loss_nn = np.abs(e_nn)
+    else:  # pragma: no cover - guarded by the DMLoss Literal at type-check time
+        raise ValidationError(f"loss must be 'squared' or 'absolute', got {loss!r}.")
+
+    # Sign convention: positive d => BS has the higher loss => the NN reprices
+    # better. (Diebold & Mariano 1995, with the i.i.d. small-sample t reference.)
+    diff = loss_bs - loss_nn
+    n = int(diff.shape[0])
+
+    # Sample variance with ddof=1; the loss differential must actually vary for the
+    # statistic to be defined (identical error series => zero variance).
+    var_d = float(np.var(diff, ddof=1)) if n > 1 else 0.0
+    if not np.isfinite(var_d) or var_d <= 0.0:
+        raise ValidationError(
+            "the loss differential has zero (or undefined) variance; "
+            "the Diebold-Mariano statistic is undefined (the two error series are "
+            "identical under this loss)."
+        )
+
+    mean_d = float(np.mean(diff))
+    dm_stat = mean_d / np.sqrt(var_d / n)
+    # Two-sided p-value against Student-t with n-1 degrees of freedom.
+    p_value = float(2.0 * stats.t.sf(abs(dm_stat), df=n - 1))
+    return DieboldMarianoResult(
+        dm_stat=float(dm_stat),
+        p_value=p_value,
+        n_quotes=n,
+        loss=loss,
+    )
