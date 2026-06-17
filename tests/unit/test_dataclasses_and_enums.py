@@ -31,10 +31,12 @@ def test_reprice_errors_to_dict_is_json_safe() -> None:
 @pytest.mark.unit
 def test_diebold_mariano_result_to_dict() -> None:
     """``DieboldMarianoResult.to_dict`` round-trips its fields as plain types."""
-    out = DieboldMarianoResult(dm_stat=0.4, p_value=0.7, n_quotes=320).to_dict()
+    out = DieboldMarianoResult(dm_stat=0.4, p_value=0.7, n_quotes=320, hac_lag=3).to_dict()
     assert out["loss"] == "squared"
     assert out["n_quotes"] == 320
     assert isinstance(out["p_value"], float)
+    assert out["hac_lag"] == 3
+    assert isinstance(out["hac_lag"], int)
 
 
 @pytest.mark.unit

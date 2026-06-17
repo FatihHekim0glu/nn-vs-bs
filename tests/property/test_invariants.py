@@ -99,24 +99,41 @@ def test_call_price_monotone_decreasing_in_strike(
 @pytest.mark.property
 @settings(max_examples=50, deadline=None)
 @given(
-    forbidden=st.sampled_from(
-        sorted({"iv", "implied_vol", "implied_volatility", "sigma_implied", "price"})
+    extra=st.sampled_from(
+        sorted(
+            {
+                "iv",
+                "implied_vol",
+                "implied_volatility",
+                "sigma",
+                "sigma_implied",
+                "price",
+                # Renamed-IV / arbitrary smuggled columns the old blocklist would miss:
+                "realized_vol_2",
+                "smile_iv",
+                "anything_else",
+                "x",
+            }
+        )
     )
 )
-def test_no_iv_in_features_is_rejected(forbidden: str) -> None:
-    """assert_no_leakage raises if any implied-vol / price column is present."""
+def test_no_iv_in_features_is_rejected(extra: str) -> None:
+    """assert_no_leakage (positive allowlist) rejects ANY non-permitted column.
+
+    The allowlist guard rejects any column outside :data:`FEATURE_COLUMNS`, so a leak
+    cannot slip through by renaming — a relabeled IV or an arbitrary extra column is
+    caught just like a literally-named ``iv``/``price`` column.
+    """
     import pandas as pd
 
     from nnvsbs._exceptions import LeakageError
     from nnvsbs.features.build import FEATURE_COLUMNS, assert_no_leakage
 
-    # A clean feature frame passes; injecting any forbidden (target-derived) column
-    # — even via an upper/mixed-case alias — must be rejected.
     clean = pd.DataFrame({col: [0.0, 1.0] for col in FEATURE_COLUMNS})
-    assert_no_leakage(clean)  # no raise
+    assert_no_leakage(clean)  # exactly the allowlist => no raise
 
     leaky = clean.copy()
-    leaky[forbidden.upper()] = [0.2, 0.3]
+    leaky[extra] = [0.2, 0.3]
     with pytest.raises(LeakageError):
         assert_no_leakage(leaky)
 
