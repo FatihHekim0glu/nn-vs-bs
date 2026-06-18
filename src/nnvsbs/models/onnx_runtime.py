@@ -1,4 +1,4 @@
-"""ONNX inference — the SERVE path (onnxruntime, NEVER torch / scikit-learn).
+"""ONNX inference - the SERVE path (onnxruntime, NEVER torch / scikit-learn).
 
 The container and the FastAPI router run the MLP pricer through this module ONLY.
 It loads the committed ``artifacts/*.onnx`` graph with onnxruntime (the ``[serve]``
@@ -32,7 +32,7 @@ DEFAULT_ARTIFACT_NAME: str = "nn_vs_bs_mlp.onnx"
 def default_artifact_path() -> Path:
     """Return the filesystem path of the shipped default ONNX artifact.
 
-    Pure path arithmetic — does NOT check existence and imports nothing heavy, so
+    Pure path arithmetic - does NOT check existence and imports nothing heavy, so
     it is safe to call at import-time of a caller.
 
     Returns
@@ -150,7 +150,7 @@ def _as_onnx_input(features: FeatureFrameLike) -> FloatArray:
     ----------
     features:
         A ``(n_samples, n_features)`` DataFrame or ndarray of RAW (unscaled)
-        features — the graph bakes in the train-fold-fitted scaler.
+        features - the graph bakes in the train-fold-fitted scaler.
 
     Returns
     -------

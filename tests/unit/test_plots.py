@@ -1,7 +1,7 @@
 """Unit tests for the Plotly figure builders (:mod:`nnvsbs.plots`).
 
 The builders return plain ``{"data": [...], "layout": {...}}`` mappings built from
-native Python types — no Plotly object ever crosses the boundary — so these tests
+native Python types - no Plotly object ever crosses the boundary - so these tests
 assert the JSON shape, finiteness, JSON-serializability, the smile ordering, and
 the grouped-bar layout, plus the :class:`ValidationError` guards. Importing the
 module pulls in no Plotly (verified in the import-purity suite).

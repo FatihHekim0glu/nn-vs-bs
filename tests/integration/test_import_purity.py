@@ -2,7 +2,7 @@
 
 The hard constraint of this project is that the top-level package has ZERO
 import-time side effects and imports NO torch / onnxruntime / onnx / skl2onnx /
-scikit-learn / tensorflow at module load — those live behind lazy imports inside
+scikit-learn / tensorflow at module load - those live behind lazy imports inside
 the training and serve functions. These tests run with only the base (numpy)
 dependency required and verify the public API is importable and the heavy engines
 stay out of ``sys.modules``.
@@ -44,7 +44,7 @@ def test_no_heavy_engine_imported_at_module_load() -> None:
     """No training/inference engine is imported merely by importing the package.
 
     Importing ``nnvsbs`` (and every submodule) must not drag in torch, onnxruntime,
-    onnx, skl2onnx, scikit-learn, or tensorflow — they are lazily imported inside
+    onnx, skl2onnx, scikit-learn, or tensorflow - they are lazily imported inside
     the train/serve/export functions only.
 
     This runs in a CLEAN SUBPROCESS so the check is immune to other tests that have

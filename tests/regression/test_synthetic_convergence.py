@@ -2,13 +2,13 @@
 
 These pin the honest behaviour:
 
-- **Synthetic-NN convergence** — after training on a synthetic Black-Scholes chain,
+- **Synthetic-NN convergence** - after training on a synthetic Black-Scholes chain,
   the NN's out-of-sample reprice RMSE lands within the sanity band (it RECOVERS the
   BS surface; it does NOT magically beat the data-generating process), and the
   Diebold-Mariano test finds no significant difference.
-- **Golden BS values** — a handful of hand-checked Black-Scholes prices stay pinned
+- **Golden BS values** - a handful of hand-checked Black-Scholes prices stay pinned
   across refactors.
-- **Verdict truth table** — :func:`nnvsbs.evaluation.verdict.derive_verdict` maps the
+- **Verdict truth table** - :func:`nnvsbs.evaluation.verdict.derive_verdict` maps the
   evidence to the honest verdict deterministically (synthetic => recovers/​fails;
   real => smile-better only when significant; never a tradable-edge claim).
 
@@ -62,7 +62,7 @@ def test_synthetic_nn_recovers_bs_within_band(tmp_path: Path) -> None:
     Trains a fresh ONNX artifact on a synthetic BS chain, serves it through
     :func:`nnvsbs.serve.run_compare`, and asserts the honest convergence verdict:
     the NN RECOVERS the surface (``nn_recovers_bs is True``) with a reprice RMSE that
-    is small relative to the price scale — it does NOT magically beat the
+    is small relative to the price scale - it does NOT magically beat the
     data-generating process. The summary carries reprice statistics ONLY.
     """
     import warnings
@@ -84,7 +84,7 @@ def test_synthetic_nn_recovers_bs_within_band(tmp_path: Path) -> None:
     # not beats). BS reprices its own synthetic labels with ~zero error.
     assert summary.bs_rmse == pytest.approx(0.0, abs=1e-9)
     assert summary.nn_rmse < 0.5  # well within the price-scaled sanity band
-    # Honest framing: reprice statistics only — no fabricated tradable metric.
+    # Honest framing: reprice statistics only - no fabricated tradable metric.
     keys = set(summary.to_dict())
     assert not (keys & {"sharpe", "pnl", "p_and_l", "dsr", "returns"})
 

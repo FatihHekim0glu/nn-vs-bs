@@ -1,8 +1,8 @@
 """Per-quote reprice error: NN vs Black-Scholes against the target price.
 
-The ONLY honest metric in this project is REPRICE ERROR — how far each pricer's
+The ONLY honest metric in this project is REPRICE ERROR - how far each pricer's
 output sits from the target price (the Black-Scholes label on synthetic data; the
-market mid on real chains) — reported as RMSE and MAE, both overall and sliced by
+market mid on real chains) - reported as RMSE and MAE, both overall and sliced by
 moneyness and expiry. There is NO strategy here, so there is NO P&L, NO Sharpe, NO
 DSR: a Sharpe would be a fabricated statistic for a strategy that does not exist.
 

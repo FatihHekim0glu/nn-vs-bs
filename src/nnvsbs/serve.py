@@ -1,4 +1,4 @@
-"""Serve entrypoint the FastAPI backend calls (onnxruntime ONLY — NEVER torch).
+"""Serve entrypoint the FastAPI backend calls (onnxruntime ONLY - NEVER torch).
 
 This is the inference surface the hosted tool router invokes. It runs the whole
 honest NN-vs-BS comparison WITHOUT torch / scikit-learn:
@@ -6,7 +6,7 @@ honest NN-vs-BS comparison WITHOUT torch / scikit-learn:
 - build (or load) the option chain (synthetic BS grid by default, or a real
   yfinance chain when ``mode="real"``),
 - build the non-circular feature matrix (IV never enters),
-- price every contract two ways — the hand-rolled Black-Scholes kernel and the
+- price every contract two ways - the hand-rolled Black-Scholes kernel and the
   committed ONNX MLP via onnxruntime,
 - compute per-quote REPRICE error (RMSE/MAE) overall and by moneyness, run the
   Diebold-Mariano test on the paired errors, derive the honest verdict, and
@@ -15,7 +15,7 @@ honest NN-vs-BS comparison WITHOUT torch / scikit-learn:
 The served NN price comes from the committed ONNX artifact via onnxruntime
 (:mod:`nnvsbs.models.onnx_runtime`); if the artifact is missing/corrupt an
 :class:`nnvsbs._exceptions.ArtifactError` is raised (a blocker) rather than
-silently degrading. There is NO P&L / Sharpe / DSR anywhere — only reprice error.
+silently degrading. There is NO P&L / Sharpe / DSR anywhere - only reprice error.
 
 Importing this module has no side effects.
 """
@@ -43,7 +43,7 @@ CompareMode = Literal["synthetic", "real"]
 #: ``MLPRegressor`` recovers the smooth Black-Scholes surface to a low-single-digit
 #: percent of price; this band (~2.5%) registers that genuine recovery as RECOVERED
 #: while a broken model (e.g. mixing calls/puts without a ``kind`` feature, which
-#: leaves ~60% relative error) still correctly fails — it is NOT a pass-everything
+#: leaves ~60% relative error) still correctly fails - it is NOT a pass-everything
 #: threshold.
 _RELATIVE_SANITY_BAND: float = 2.5e-2
 
@@ -53,7 +53,7 @@ class CompareSummary:
     """JSON-safe summary of a compare run (the backend response ``summary`` block).
 
     Mirrors the backend contract's ``summary`` exactly so the router forwards it
-    untouched. Every field is a REPRICE statistic — there is deliberately no
+    untouched. Every field is a REPRICE statistic - there is deliberately no
     Sharpe / P&L / DSR field (no strategy exists).
 
     Attributes
@@ -113,9 +113,9 @@ class CompareRun:
     summary:
         The JSON-safe :class:`CompareSummary`.
     smile_figure:
-        IV/price vs moneyness — BS vs NN vs (real) market (``{data, layout}``).
+        IV/price vs moneyness - BS vs NN vs (real) market (``{data, layout}``).
     error_by_moneyness_figure:
-        Reprice error sliced by moneyness — BS vs NN (``{data, layout}``).
+        Reprice error sliced by moneyness - BS vs NN (``{data, layout}``).
     """
 
     summary: CompareSummary
@@ -148,11 +148,11 @@ def run_compare(
     the committed ONNX MLP (via onnxruntime), computes reprice RMSE/MAE overall and
     by moneyness, runs the Diebold-Mariano test on the paired errors, derives the
     honest verdict, and assembles the smile and error-by-moneyness figures. Serves
-    via onnxruntime ONLY — torch / scikit-learn are never imported. There is NO
+    via onnxruntime ONLY - torch / scikit-learn are never imported. There is NO
     P&L / Sharpe / DSR anywhere; the only metric is reprice error.
 
     On synthetic data the NN can at best RECOVER the BS surface (the DM test should
-    find no significant difference — the convergence check). On real chains the NN
+    find no significant difference - the convergence check). On real chains the NN
     may price the smile better out-of-sample; that is a reprice-accuracy statement
     only, never a tradable edge.
 
@@ -180,7 +180,7 @@ def run_compare(
     Raises
     ------
     ArtifactError
-        If the committed ONNX artifact is missing or cannot be loaded — surfaced as
+        If the committed ONNX artifact is missing or cannot be loaded - surfaced as
         a blocker so the served NN price is never silently replaced by BS.
     ValidationError
         If the request parameters or the chain are malformed.
@@ -206,8 +206,18 @@ def run_compare(
 
         frame, data_source = load_option_chain(ticker)
 
-    # 2. Non-circular features (IV NEVER enters) + the leakage-free quote-date split.
-    features = build_features(frame)
+    # 2. Non-circular features + the leakage-free quote-date split.
+    #
+    # The NN's ``realized_vol`` feature is a single scalar from the UNDERLYING's
+    # return history (synthetic: a seeded GBM path at the chain's constant level;
+    # real: the underlying's historical returns) - NEVER the per-contract option
+    # implied vol (the ``sigma`` smile, which inverts the target price). The positive
+    # allowlist guard then rejects any non-permitted column (a renamed-IV leak can't
+    # pass). IV is an analysis OUTPUT only (the smile + the constant-vol BS reference).
+    from nnvsbs.features.build import realized_vol_for_chain
+
+    realized_vol = realized_vol_for_chain(frame, seed=seed)
+    features = build_features(frame, realized_vol=realized_vol)
     assert_no_leakage(features)
     # The split's TRAIN fold is the model's fitting window (offline); the serve path
     # reports OUT-OF-SAMPLE reprice error on the TEST fold only (strictly future of
@@ -220,7 +230,12 @@ def run_compare(
     target = test_frame["price"].to_numpy(dtype="float64")
     moneyness = test_features["moneyness"].to_numpy(dtype="float64")
 
-    # 3a. Black-Scholes reprice (the hand-rolled closed form, per contract kind).
+    # 3a. Black-Scholes reprice (the hand-rolled closed form, per contract kind), at a
+    # SINGLE CONSTANT vol. On synthetic data ``sigma`` is already constant, so this is
+    # the data-generating vol. On real chains we deliberately use one constant level
+    # (the median smile IV) rather than each contract's OWN implied vol - pricing each
+    # contract at its own IV would reprice the market exactly and erase the very smile
+    # mispricing the study measures. This constant-vol BS is the honest baseline.
     bs_pred = _bs_prices_for_chain(test_frame, bs_price)
 
     # 3b. Neural-net reprice via the committed ONNX artifact (onnxruntime ONLY).
@@ -236,14 +251,14 @@ def run_compare(
     # On synthetic data the target IS the Black-Scholes price, so BS reprices its own
     # labels with ~zero error; comparing the NN's small-but-nonzero reprice error to
     # that perfect baseline makes the DM gap trivially "significant" against BS. That
-    # is the honest convergence picture, NOT evidence the NN underperforms — the NN is
+    # is the honest convergence picture, NOT evidence the NN underperforms - the NN is
     # RECOVERING the surface to within the sanity band. We therefore key the synthetic
     # ``nn_recovers_bs`` verdict on the band, not on the (degenerate) DM sign, and pass
     # the DM result through for transparency.
     dm = diebold_mariano(bs_pred - target, nn_pred - target, loss="squared")
 
     # 6. Honest verdict (pure function; never a tradable-edge claim). The sanity band
-    # is "~1e-2 OF PRICE" — i.e. relative to the price scale — so the recovery check
+    # is "~1e-2 OF PRICE" - i.e. relative to the price scale - so the recovery check
     # is invariant to the underlying's price level (a $5 option vs a $50 one).
     price_scale = float(np.mean(np.abs(target))) or 1.0
     sanity_band = max(1e-2, _RELATIVE_SANITY_BAND * price_scale)
@@ -291,8 +306,13 @@ def _bs_prices_for_chain(
     """Price every contract in ``frame`` with the hand-rolled Black-Scholes kernel.
 
     Prices calls and puts in their own vectorized batches (``kind`` is per-row) and
-    returns one BS price per row, aligned with ``frame``. The ``sigma`` column is the
-    chain's quoting volatility (the constant-vol BS reference the NN is compared to).
+    returns one BS price per row, aligned with ``frame``, at a SINGLE CONSTANT
+    volatility - the honest constant-vol Black-Scholes baseline. The level is the
+    median of the chain's ``sigma`` column: on synthetic data every ``sigma`` is the
+    same data-generating vol (so the median is exact); on real chains ``sigma`` is the
+    per-contract smile IV and the median is a representative constant level. Using one
+    constant vol (rather than each contract's own IV, which would reprice the market
+    exactly) is what exposes the smile mispricing the study reports.
 
     Parameters
     ----------
@@ -311,7 +331,11 @@ def _bs_prices_for_chain(
     expiry = frame["T"].to_numpy(dtype="float64")
     rate = frame["r"].to_numpy(dtype="float64")
     div = frame["q"].to_numpy(dtype="float64")
-    sigma = frame["sigma"].to_numpy(dtype="float64")
+    # SINGLE constant vol for the BS baseline (median of the smile / generating level).
+    sigma_col = frame["sigma"].to_numpy(dtype="float64")
+    finite = sigma_col[np.isfinite(sigma_col) & (sigma_col > 0.0)]
+    const_vol = float(np.median(finite)) if finite.size else float(np.nanmedian(sigma_col))
+    sigma = np.full(spot.shape[0], const_vol, dtype="float64")
     kinds = frame["kind"].to_numpy()
 
     prices = np.empty(spot.shape[0], dtype="float64")
@@ -345,7 +369,7 @@ def run_nn_vs_bs(
     (``ticker``, ``n_quotes``, an optional explicit ``contract`` ``{S, K, T, r, q}``,
     and an optional ``artifact_path``), and the ``seed``. It unpacks ``params`` and
     delegates to :func:`run_compare`, which serves the ONNX MLP via onnxruntime ONLY
-    (NO torch) and reports REPRICE error only — never any P&L / Sharpe / DSR.
+    (NO torch) and reports REPRICE error only - never any P&L / Sharpe / DSR.
 
     Parameters
     ----------

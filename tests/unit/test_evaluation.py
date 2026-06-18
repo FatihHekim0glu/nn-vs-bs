@@ -1,8 +1,8 @@
 """Tests for the honest evaluation group: reprice, Diebold-Mariano, verdict.
 
-These pin the only legitimate metrics in the project — REPRICE ERROR (RMSE/MAE),
+These pin the only legitimate metrics in the project - REPRICE ERROR (RMSE/MAE),
 the Diebold-Mariano significance test on the paired error series, and the pure
-verdict truth table — and guard the honest framing: there is NO Sharpe / DSR /
+verdict truth table - and guard the honest framing: there is NO Sharpe / DSR /
 P&L anywhere (no strategy exists, so any such statistic would be fabricated).
 """
 
@@ -60,7 +60,7 @@ def test_reprice_errors_matches_manual_rmse_mae() -> None:
 
 @pytest.mark.unit
 def test_reprice_errors_rmse_geq_mae() -> None:
-    """RMSE >= MAE always holds (Jensen) — a sanity invariant on real errors."""
+    """RMSE >= MAE always holds (Jensen) - a sanity invariant on real errors."""
     rng = np.random.default_rng(0)
     target = rng.normal(10.0, 2.0, size=200)
     predicted = target + rng.normal(0.0, 0.5, size=200)
@@ -211,7 +211,7 @@ def test_dm_constant_offset_is_zero_variance() -> None:
     """Errors that differ by a constant under squared loss can still degenerate.
 
     A constant additive shift to *both* legs leaves the loss differential constant,
-    so the variance is zero and the statistic is undefined — the test must flag it
+    so the variance is zero and the statistic is undefined - the test must flag it
     rather than divide by zero.
     """
     err = np.array([0.2, 0.2, 0.2, 0.2])
@@ -247,8 +247,12 @@ def test_dm_sign_flips_when_bs_better() -> None:
 
 
 @pytest.mark.unit
-def test_dm_statistic_matches_manual_formula() -> None:
-    """The DM statistic and p-value match a hand-computed reference (scipy t)."""
+def test_dm_statistic_matches_manual_formula_iid_at_lag_zero() -> None:
+    """With ``max_lag=0`` the HAC variance collapses to the iid sample variance.
+
+    The DM statistic and p-value then match a hand-computed iid reference (scipy t).
+    This pins the long-run-variance estimator's lag-0 special case.
+    """
     from scipy import stats
 
     error_bs = np.array([0.5, -0.4, 0.6, -0.55, 0.45, -0.5, 0.3, -0.35])
@@ -258,14 +262,70 @@ def test_dm_statistic_matches_manual_formula() -> None:
     expected_stat = float(np.mean(diff) / np.sqrt(np.var(diff, ddof=1) / n))
     expected_p = float(2.0 * stats.t.sf(abs(expected_stat), df=n - 1))
 
-    res = diebold_mariano(error_bs, error_nn, loss="squared")
+    res = diebold_mariano(error_bs, error_nn, loss="squared", max_lag=0)
+    assert res.hac_lag == 0
     assert res.dm_stat == pytest.approx(expected_stat, rel=1e-10)
     assert res.p_value == pytest.approx(expected_p, rel=1e-10)
 
 
 @pytest.mark.unit
+def test_dm_uses_hac_variance_by_default() -> None:
+    """The default DM uses a positive Newey-West lag and the HAC long-run variance.
+
+    For a positively autocorrelated loss differential the HAC variance EXCEEDS the
+    iid sample variance, so the default (HAC) DM statistic is strictly smaller in
+    magnitude than the lag-0 (iid) statistic - the serial-correlation correction the
+    iid sample variance was missing. The default lag matches the Newey-West rule.
+    """
+    rng = np.random.default_rng(11)
+    # Build a positively autocorrelated differential: an AR(1)-driven NN-vs-BS gap.
+    n = 400
+    shock = rng.normal(0.0, 0.1, size=n)
+    ar = np.empty(n)
+    ar[0] = shock[0]
+    for i in range(1, n):
+        ar[i] = 0.7 * ar[i - 1] + shock[i]
+    base = 0.05 + ar  # positive mean gap with strong serial correlation
+    error_bs = np.sqrt(np.clip(base + 0.5, 1e-6, None))
+    error_nn = np.full(n, np.sqrt(0.5))
+
+    res_hac = diebold_mariano(error_bs, error_nn, loss="squared")
+    res_iid = diebold_mariano(error_bs, error_nn, loss="squared", max_lag=0)
+
+    expected_lag = int(np.floor(4.0 * (n / 100.0) ** (2.0 / 9.0)))
+    assert res_hac.hac_lag == expected_lag
+    assert res_hac.hac_lag > 0
+    assert res_iid.hac_lag == 0
+    # Same point estimate (mean differential), different standard error.
+    assert abs(res_hac.dm_stat) < abs(res_iid.dm_stat)
+    # The HAC p-value is (weakly) larger - it does not over-reject.
+    assert res_hac.p_value > res_iid.p_value
+
+
+@pytest.mark.unit
+def test_dm_single_observation_is_undefined() -> None:
+    """A single paired observation has no (long-run) variance => undefined DM.
+
+    Exercises the ``n <= 1`` guards in the lag rule and the HAC variance: with one
+    pair there is no dispersion to estimate, so the statistic is undefined and the
+    test must flag it rather than divide by zero.
+    """
+    with pytest.raises(ValidationError, match="variance"):
+        diebold_mariano(np.array([0.5]), np.array([0.1]))
+
+
+@pytest.mark.unit
+def test_dm_rejects_negative_max_lag() -> None:
+    """A negative ``max_lag`` is a ValidationError."""
+    err_bs = np.array([0.5, 0.4, 0.6, 0.55])
+    err_nn = np.array([0.1, 0.05, 0.12, 0.08])
+    with pytest.raises(ValidationError, match="max_lag"):
+        diebold_mariano(err_bs, err_nn, max_lag=-1)
+
+
+@pytest.mark.unit
 def test_dm_absolute_loss_differs_from_squared() -> None:
-    """The absolute-loss DM differential is computed on |e|, not e**2."""
+    """The absolute-loss DM differential is computed on |e|, not e**2 (lag 0)."""
     from scipy import stats
 
     error_bs = np.array([0.5, -0.4, 0.6, -0.55, 0.45, -0.5])
@@ -275,7 +335,7 @@ def test_dm_absolute_loss_differs_from_squared() -> None:
     expected_stat = float(np.mean(diff) / np.sqrt(np.var(diff, ddof=1) / n))
     expected_p = float(2.0 * stats.t.sf(abs(expected_stat), df=n - 1))
 
-    res = diebold_mariano(error_bs, error_nn, loss="absolute")
+    res = diebold_mariano(error_bs, error_nn, loss="absolute", max_lag=0)
     assert res.loss == "absolute"
     assert res.dm_stat == pytest.approx(expected_stat, rel=1e-10)
     assert res.p_value == pytest.approx(expected_p, rel=1e-10)
@@ -343,7 +403,7 @@ def test_verdict_synthetic_band_met_but_significant_is_not_a_beats_claim() -> No
     Recovery on synthetic data is keyed on the SANITY BAND, not the DM sign: the
     synthetic target IS the Black-Scholes price, so BS reprices its own labels with
     ~zero error and any nonzero NN error makes the DM gap trivially "significant"
-    against that perfect baseline. A band-met NN has RECOVERED the surface — a
+    against that perfect baseline. A band-met NN has RECOVERED the surface - a
     convergence statement, NOT a 'beats' claim (beating the data-generating process
     is impossible). Crucially the verdict is never a tradable-edge value.
     """

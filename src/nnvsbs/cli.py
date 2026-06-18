@@ -8,12 +8,12 @@ backing the ``nn-vs-bs`` console script.
 
 The three commands map to the honest workflow:
 
-- ``train``   — run the offline synthetic-BS training pipeline and export the ONNX
+- ``train``   - run the offline synthetic-BS training pipeline and export the ONNX
   artifact (:func:`nnvsbs.train.train_synthetic_mlp`). The only command that may
   touch scikit-learn / skl2onnx, via the lazy ``[data]`` / ``[nn]`` path.
-- ``price``   — price a single explicit contract ``{S, K, T, r, q, sigma}`` with the
+- ``price``   - price a single explicit contract ``{S, K, T, r, q, sigma}`` with the
   hand-rolled Black-Scholes kernel (and its Greeks), WITHOUT any training engine.
-- ``compare`` — run the NN-vs-BS reprice comparison (:func:`nnvsbs.serve.run_compare`)
+- ``compare`` - run the NN-vs-BS reprice comparison (:func:`nnvsbs.serve.run_compare`)
   on a synthetic grid (or a real chain), printing the reprice RMSE/MAE, the
   Diebold-Mariano result, and the honest verdict. NO P&L / Sharpe anywhere.
 
@@ -47,7 +47,7 @@ def build_app() -> typer.Typer:
     cli = typer.Typer(
         name="nn-vs-bs",
         add_completion=False,
-        help="Options pricing — a small neural net vs Black-Scholes, compared "
+        help="Options pricing - a small neural net vs Black-Scholes, compared "
         "honestly on REPRICE error only (no tradable P&L / Sharpe). On synthetic "
         "BS data the NN can only RECOVER the BS surface (a sanity check).",
         no_args_is_help=True,
@@ -99,7 +99,7 @@ def train(*, n_quotes: int, out_path: str | None, seed: int) -> int:
     Thin wrapper over :func:`nnvsbs.train.train_synthetic_mlp` (imported lazily so
     importing this module stays side-effect free and the heavy ``[data]`` / ``[nn]``
     stack is only paid for at invocation). Prints the artifact path and the
-    train/test reprice RMSE — the latter is the convergence (recovers-BS) check.
+    train/test reprice RMSE - the latter is the convergence (recovers-BS) check.
 
     Returns
     -------
@@ -199,7 +199,7 @@ def compare(*, mode: str, ticker: str, n_quotes: int, seed: int) -> int:
         summary = run.summary
         # Header deliberately avoids the literal words P&L / Sharpe: the tool reports
         # REPRICE error only, and no tradable statistic ever appears in the output.
-        print("nn-vs-bs compare (reprice error only — no tradable statistic)")
+        print("nn-vs-bs compare (reprice error only - no tradable statistic)")
         print("=" * 60)
         print(f"data source    : {summary.data_source}")
         print(f"n quotes       : {summary.n_quotes}")

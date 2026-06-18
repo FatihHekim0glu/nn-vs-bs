@@ -5,7 +5,7 @@ needs only the hand-rolled Black-Scholes kernel), the input-validation guards, a
 a tiny synthetic ``compare`` smoke run. The ``compare`` smoke run is
 forward-compatible: it asserts a real reprice summary once the serve layer
 (:func:`nnvsbs.serve.run_compare`) is implemented, and skips while that dependency
-is still a stub — so it never blocks this group and becomes a true end-to-end
+is still a stub - so it never blocks this group and becomes a true end-to-end
 assertion the moment the serve path lands.
 
 ``build_app`` constructs a *fresh* Typer app on each call, so these tests share no
@@ -78,7 +78,7 @@ def test_price_command_smoke_run() -> None:
     out = result.stdout
     for field in ("price", "delta", "gamma", "vega", "theta", "rho"):
         assert field in out
-    # An ATM call with these parameters prices around 6.37 — sanity-check it parsed.
+    # An ATM call with these parameters prices around 6.37 - sanity-check it parsed.
     assert "6.37" in out
 
 
@@ -131,7 +131,7 @@ def test_compare_command_synthetic_smoke_run() -> None:
     Forward-compatible: this asserts the full reprice output once
     :func:`nnvsbs.serve.run_compare` is implemented, and skips while that serve
     dependency is still a stub (raising ``NotImplementedError``). It NEVER asserts
-    any P&L / Sharpe — only reprice statistics appear in the output.
+    any P&L / Sharpe - only reprice statistics appear in the output.
     """
     result = runner.invoke(
         build_app(),

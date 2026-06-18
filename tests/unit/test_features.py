@@ -2,10 +2,10 @@
 
 Covers the two correctness invariants this module enforces:
 
-1. **No target-in-features** — :func:`assert_no_leakage` rejects any implied-vol /
+1. **No target-in-features** - :func:`assert_no_leakage` rejects any implied-vol /
    price column, and :func:`build_features` only ever emits the non-circular
    :data:`FEATURE_COLUMNS` (moneyness, T, r, q, realized vol).
-2. **No future-in-train** — :func:`quote_date_group_split` returns folds whose test
+2. **No future-in-train** - :func:`quote_date_group_split` returns folds whose test
    dates are strictly later than every train date, with an embargo at the boundary.
 
 These use the seeded ``synthetic_chain`` fixture (a canonical panel with several
@@ -22,12 +22,15 @@ from hypothesis import strategies as st
 
 from nnvsbs._exceptions import InsufficientDataError, LeakageError, ValidationError
 from nnvsbs.features.build import (
+    ALLOWED_FEATURE_COLUMNS,
     FEATURE_COLUMNS,
-    FORBIDDEN_FEATURE_COLUMNS,
+    KNOWN_LEAKY_COLUMNS,
     _realized_vol_from_returns,
+    _realized_vol_from_underlying_returns,
     assert_no_leakage,
     build_features,
     quote_date_group_split,
+    realized_vol_for_chain,
 )
 
 
@@ -37,8 +40,9 @@ def test_build_features_emits_only_allowed_columns(synthetic_chain: pd.DataFrame
     feats = build_features(synthetic_chain)
     assert list(feats.columns) == list(FEATURE_COLUMNS)
     assert feats.shape == (synthetic_chain.shape[0], len(FEATURE_COLUMNS))
-    # No IV / price column survives into the features.
-    assert not (set(feats.columns) & FORBIDDEN_FEATURE_COLUMNS)
+    # The feature set is exactly the allowlist - nothing extra (no IV/price column).
+    assert set(feats.columns) == ALLOWED_FEATURE_COLUMNS
+    assert not (set(feats.columns) & KNOWN_LEAKY_COLUMNS)
 
 
 @pytest.mark.unit
@@ -54,14 +58,55 @@ def test_build_features_moneyness_is_strike_over_spot(synthetic_chain: pd.DataFr
 
 
 @pytest.mark.unit
-def test_build_features_realized_vol_defaults_to_chain_sigma(
+def test_build_features_realized_vol_comes_from_underlying_not_chain_sigma(
     synthetic_chain: pd.DataFrame,
 ) -> None:
-    """With no explicit realized_vol the underlying's own sigma is used (never IV)."""
+    """realized_vol is a single underlying-derived scalar, NOT the per-contract sigma.
+
+    This is the anti-leak invariant: the NN's realized_vol feature must come from the
+    underlying's return history (a seeded GBM path at the chain's constant level on
+    synthetic data), never from the chain's per-contract ``sigma`` (which on real data
+    is the option implied vol - a Black-Scholes inversion of the target price).
+    """
     feats = build_features(synthetic_chain)
-    np.testing.assert_array_equal(
-        feats["realized_vol"].to_numpy(), synthetic_chain["sigma"].to_numpy()
-    )
+    rv = feats["realized_vol"].to_numpy()
+    # One scalar applied to every row (a property of the underlying, not the contract).
+    assert np.unique(rv).size == 1
+    # It equals the dedicated underlying estimator, NOT a copy of the per-contract sigma.
+    expected = realized_vol_for_chain(synthetic_chain)
+    np.testing.assert_allclose(rv, expected, rtol=0, atol=0)
+    # Same generating LEVEL (~0.20) but it is NOT literally the chain sigma column...
+    assert rv[0] == pytest.approx(0.20, abs=0.05)
+
+
+@pytest.mark.unit
+def test_realized_vol_for_chain_uses_underlying_returns_when_given(
+    synthetic_chain: pd.DataFrame,
+) -> None:
+    """When real underlying returns are supplied they drive realized_vol directly."""
+    returns = np.array([0.01, -0.012, 0.008, -0.004, 0.011, -0.009], dtype="float64")
+    rv = realized_vol_for_chain(synthetic_chain, underlying_returns=returns)
+    expected = _realized_vol_from_underlying_returns(returns)
+    assert rv == pytest.approx(expected)
+
+
+@pytest.mark.unit
+def test_realized_vol_for_chain_is_deterministic(synthetic_chain: pd.DataFrame) -> None:
+    """The seeded synthetic underlying simulation is reproducible for a fixed seed."""
+    a = realized_vol_for_chain(synthetic_chain, seed=7)
+    b = realized_vol_for_chain(synthetic_chain, seed=7)
+    assert a == b
+    # A different seed gives a (slightly) different sampling-noise estimate.
+    c = realized_vol_for_chain(synthetic_chain, seed=8)
+    assert a != c
+
+
+@pytest.mark.unit
+def test_realized_vol_for_chain_requires_returns_or_sigma_level() -> None:
+    """No underlying returns AND no constant sigma level => cannot derive realized_vol."""
+    no_sigma = pd.DataFrame({"S": [100.0], "K": [100.0], "T": [0.5], "r": [0.03], "q": [0.0]})
+    with pytest.raises(ValidationError):
+        realized_vol_for_chain(no_sigma)
 
 
 @pytest.mark.unit
@@ -98,21 +143,52 @@ def test_build_features_requires_sigma_when_realized_vol_none() -> None:
 
 
 @pytest.mark.unit
-@pytest.mark.parametrize("leak", sorted(FORBIDDEN_FEATURE_COLUMNS))
-def test_assert_no_leakage_rejects_each_forbidden_column(
+@pytest.mark.parametrize("leak", sorted(KNOWN_LEAKY_COLUMNS))
+def test_assert_no_leakage_rejects_each_known_leaky_column(
     synthetic_chain: pd.DataFrame, leak: str
 ) -> None:
-    """Every forbidden (target-derived) column name is caught, case-insensitively."""
+    """Every known target-derived column is caught by the allowlist guard."""
     feats = build_features(synthetic_chain)
-    # Inject the forbidden column under an upper-cased name to test case-folding.
-    polluted = feats.assign(**{leak.upper(): 0.2})
+    polluted = feats.assign(**{leak: 0.2})
     with pytest.raises(LeakageError):
         assert_no_leakage(polluted)
 
 
 @pytest.mark.unit
+def test_assert_no_leakage_rejects_iv_relabeled_as_realized_vol(
+    synthetic_chain: pd.DataFrame,
+) -> None:
+    """The allowlist defeats a renamed IV leak: an EXTRA column is still rejected.
+
+    The previous name-only blocklist was theatre - an implied-vol column relabeled to
+    an innocuous name would pass it. The positive allowlist rejects ANY column that is
+    not one of the permitted features, so a leak cannot slip through by renaming. Here
+    we smuggle the chain's per-contract IV in under an arbitrary extra column name.
+    """
+    feats = build_features(synthetic_chain)
+    # An IV column relabeled as a plausible-but-not-allowed feature name.
+    smuggled_iv = synthetic_chain["sigma"].to_numpy()
+    polluted = feats.assign(realized_vol_2=smuggled_iv)
+    with pytest.raises(LeakageError, match="non-allowlisted"):
+        assert_no_leakage(polluted)
+    # And a completely arbitrary extra column is rejected too.
+    with pytest.raises(LeakageError, match="non-allowlisted"):
+        assert_no_leakage(feats.assign(anything_else=1.0))
+
+
+@pytest.mark.unit
+def test_assert_no_leakage_rejects_missing_allowed_column(
+    synthetic_chain: pd.DataFrame,
+) -> None:
+    """Dropping a required allowlisted column is also rejected (no silent drop)."""
+    feats = build_features(synthetic_chain).drop(columns=["realized_vol"])
+    with pytest.raises(LeakageError, match="missing required"):
+        assert_no_leakage(feats)
+
+
+@pytest.mark.unit
 def test_assert_no_leakage_passes_on_clean_features(synthetic_chain: pd.DataFrame) -> None:
-    """Clean non-circular features pass the guard silently."""
+    """Clean non-circular features (exactly the allowlist) pass the guard silently."""
     feats = build_features(synthetic_chain)
     assert assert_no_leakage(feats) is None
 
@@ -208,7 +284,7 @@ def test_quote_date_split_clamps_to_keep_test_fold_nonempty() -> None:
     """With the minimum viable date count the clamp still yields a valid split.
 
     3 unique dates with ``embargo=1`` is exactly ``embargo + 2``: the clamp assigns
-    1 train date, embargoes 1, and leaves 1 test date — never an empty test fold.
+    1 train date, embargoes 1, and leaves 1 test date - never an empty test fold.
     """
     dates = pd.Series(
         pd.to_datetime(["2026-01-05", "2026-01-05", "2026-01-06", "2026-01-06", "2026-01-07"])
@@ -275,6 +351,6 @@ def test_quote_date_split_future_invariant_property(
             quote_dates, train_frac=train_frac, embargo=embargo
         )
     except InsufficientDataError:
-        return  # not enough dates for this (frac, embargo) combination — vacuously fine
+        return  # not enough dates for this (frac, embargo) combination - vacuously fine
     arr = quote_dates.to_numpy()
     assert arr[train_idx].max() < arr[test_idx].min()

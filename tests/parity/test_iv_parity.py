@@ -1,7 +1,7 @@
 """Parity + robustness tests for the implied-volatility solver.
 
 These validate :func:`nnvsbs.pricing.iv.implied_volatility` independently of the
-(separately authored) :mod:`nnvsbs.pricing.black_scholes` vectorized kernels — the
+(separately authored) :mod:`nnvsbs.pricing.black_scholes` vectorized kernels - the
 solver carries its own self-contained BS price/vega kernel, so it can be checked
 against ``py_vollib`` right now. Coverage mirrors the brief:
 
@@ -60,7 +60,7 @@ def _pv_iv(kind: str, price: float, s: float, k: float, t: float, r: float, q: f
 
 
 #: Vega below which a Black-Scholes price is (numerically) flat in sigma, so the
-#: implied vol is not identifiable from price to 1e-8 by ANY method — py_vollib
+#: implied vol is not identifiable from price to 1e-8 by ANY method - py_vollib
 #: itself returns 0 at these deep-ITM/OTM near-expiry corners. The strict
 #: sigma-recovery assertions are scoped to the identifiable regime (vega above this
 #: floor); robustness on the degenerate corners is checked via the reprice residual
@@ -131,7 +131,7 @@ def test_matches_py_vollib_merton_to_1e8(bs_grid: dict[str, np.ndarray], kind: s
     inversion. On the identifiable regime (vega above the floor) the two vols agree
     to the brief's strict 1e-8. On the deep-OTM/near-expiry corners the price is
     flat in sigma to machine precision, so neither solver pins the vol to 1e-8
-    (the difference is meaningless) — there we instead require that *our* vol
+    (the difference is meaningless) - there we instead require that *our* vol
     reprices py_vollib's price to a tight residual, the well-posed claim.
     """
     s, k, t, r = bs_grid["S"], bs_grid["K"], bs_grid["T"], bs_grid["r"]

@@ -3,7 +3,7 @@
 The full happy path: generate a synthetic Black-Scholes chain, fit the sklearn MLP
 Pipeline (scaler-on-train-only), export it to ONNX via skl2onnx, then serve it via
 onnxruntime through :func:`nnvsbs.serve.run_compare` and assert the JSON-safe
-summary and the two figures are well-formed — and that the summary carries reprice
+summary and the two figures are well-formed - and that the summary carries reprice
 stats only (no Sharpe / P&L / DSR).
 
 Skipped until the train/serve kernels and the committed artifact exist.
@@ -51,7 +51,7 @@ def test_synthetic_train_export_serve_compare(tmp_path: Path) -> None:
         assert set(figure) >= {"data", "layout"}
         assert isinstance(figure["data"], list)
 
-    # 5. REPRICE statistics ONLY — never a fabricated tradable metric.
+    # 5. REPRICE statistics ONLY - never a fabricated tradable metric.
     payload = run.to_dict()
     flat_keys = set(payload["summary"])
     assert not (flat_keys & {"sharpe", "pnl", "p_and_l", "dsr", "returns"})

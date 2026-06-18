@@ -3,13 +3,13 @@
 Every fixture is deterministic (driven by :func:`nnvsbs._rng.make_rng`), so tests
 across the suite share identical synthetic data with a known structure:
 
-- ``bs_grid`` — a grid of ``(S, K, T, r, q, sigma)`` parameter tuples plus their
+- ``bs_grid`` - a grid of ``(S, K, T, r, q, sigma)`` parameter tuples plus their
   exact Black-Scholes call/put prices (computed by the hand-rolled kernel). The
   ground-truth table the pricing parity tests check against ``py_vollib``.
-- ``synthetic_chain`` — a small seeded synthetic option chain (the canonical panel
+- ``synthetic_chain`` - a small seeded synthetic option chain (the canonical panel
   with a ``quote_date`` column), the unit of the feature-build, split, and
   end-to-end reprice tests.
-- ``near_atm`` — a single near-the-money contract, the easy case for the
+- ``near_atm`` - a single near-the-money contract, the easy case for the
   implied-vol solver and the put-call-parity property test.
 
 The fixtures return plain numpy arrays / dicts (and a pandas frame for the chain),

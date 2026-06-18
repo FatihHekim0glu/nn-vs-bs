@@ -1,10 +1,10 @@
 """The TRAIN/EXPORT path: a small sklearn MLP in a fit-on-train-only Pipeline.
 
-The neural net is a genuine multilayer perceptron — ``sklearn.neural_network.MLPRegressor``
-— wrapped in a ``sklearn.pipeline.Pipeline`` whose first step is a
+The neural net is a genuine multilayer perceptron (``sklearn.neural_network.MLPRegressor``)
+wrapped in a ``sklearn.pipeline.Pipeline`` whose first step is a
 ``StandardScaler``. Putting the scaler INSIDE the Pipeline is what makes the
 standardization fit on the TRAIN fold only: ``pipeline.fit(X_train, y_train)`` fits
-the scaler on train statistics, and ``pipeline.predict(X_test)`` applies them — the
+the scaler on train statistics, and ``pipeline.predict(X_test)`` applies them - the
 test fold never contributes to the scaler.
 
 We deliberately prefer the sklearn MLP over a PyTorch net: it is a real neural
@@ -12,7 +12,7 @@ network, trains fast on CPU, and exports cleanly to ONNX via ``skl2onnx`` with N
 torch in the container (torch hangs in this build env). The exported ONNX graph is
 the single artifact the serve path (:mod:`nnvsbs.models.onnx_runtime`) runs.
 
-The model can learn the PRICE directly, or — as an ablation — the BS RESIDUAL
+The model can learn the PRICE directly, or - as an ablation - the BS RESIDUAL
 (market/target price minus the Black-Scholes price), which often conditions better.
 
 ``scikit-learn`` (the ``[data]`` extra) and ``skl2onnx``/``onnx`` (the ``[nn]``
@@ -127,7 +127,7 @@ def export_pipeline_to_onnx(
 
     Converts the scaler + MLP into a single ONNX graph with a float32
     ``(None, n_features)`` input, so the served forward pass needs only
-    ``onnxruntime`` (the ``[serve]`` extra) — never scikit-learn or torch.
+    ``onnxruntime`` (the ``[serve]`` extra) - never scikit-learn or torch.
     ``skl2onnx``/``onnx`` (the ``[nn]`` extra) are imported lazily here.
 
     Parameters

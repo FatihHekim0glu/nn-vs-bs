@@ -5,7 +5,7 @@ build-backend = "hatchling.build"
 [project]
 name = "nn-vs-bs"
 version = "0.1.0"
-description = "From-scratch Black-Scholes (price + Greeks + implied vol) vs a small neural net, compared honestly on reprice error. On synthetic BS data the NN can only RECOVER the BS surface (a sanity check, not an edge); on real chains, constant-vol BS misprices the smile. Reprice RMSE/MAE + Diebold-Mariano only — no tradable P&L is claimed."
+description = "From-scratch Black-Scholes (price + Greeks + implied vol) vs a small neural net, compared honestly on reprice error. On synthetic BS data the NN can only RECOVER the BS surface (a sanity check, not an edge); on real chains, constant-vol BS misprices the smile. Reprice RMSE/MAE + Diebold-Mariano only - no tradable P&L is claimed."
 readme = "README.md"
 requires-python = ">=3.11"
 license = { text = "MIT" }
@@ -55,7 +55,7 @@ data = [
     "pyarrow>=15.0",
     "diskcache>=5.6",
 ]
-# Lean inference path: onnxruntime + numpy ONLY (the container — NEVER torch).
+# Lean inference path: onnxruntime + numpy ONLY (the container - NEVER torch).
 serve = [
     "onnxruntime>=1.17",
 ]

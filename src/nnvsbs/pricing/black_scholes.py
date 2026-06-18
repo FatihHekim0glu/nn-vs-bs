@@ -81,7 +81,7 @@ def _d1_d2(
     ----------
     s, k, t, r, q, sigma:
         Spot, strike, time-to-expiry (years), risk-free rate, continuous
-        dividend yield, and volatility — scalars or broadcastable float arrays,
+        dividend yield, and volatility - scalars or broadcastable float arrays,
         with ``s, k, t, sigma`` strictly positive.
 
     Returns
