@@ -28,8 +28,8 @@ small neural net, on reprice error only.
 - **Data.** Seeded synthetic Black-Scholes chain generator (`data.synthetic`, labels
   are BS prices) and a lazy yfinance live-chain loader with a point-in-time
   underlying hook (`data.chains`).
-- **Features & leakage guards.** Non-circular feature matrix — moneyness, `T`, `r`,
-  `q`, realized vol — with `assert_no_leakage` (implied vol / price never enter,
+- **Features & leakage guards.** Non-circular feature matrix - moneyness, `T`, `r`,
+  `q`, realized vol - with `assert_no_leakage` (implied vol / price never enter,
   ADR-0001) and `quote_date_group_split` (test fold strictly future of train,
   ADR-0002) (`features.build`).
 - **Model.** Small sklearn `MLPRegressor` in a fit-on-train-only `StandardScaler`
@@ -38,16 +38,16 @@ small neural net, on reprice error only.
   Pipeline to `1e-5`. Committed artifact `artifacts/nn_vs_bs_mlp.onnx`.
 - **Evaluation.** Per-quote reprice RMSE/MAE overall and by moneyness
   (`evaluation.reprice`), the Diebold-Mariano (1995) test on the paired error series
-  (`evaluation.dm`), and a pure-function honest verdict deriver — "NN recovers BS"
+  (`evaluation.dm`), and a pure-function honest verdict deriver - "NN recovers BS"
   on synthetic data, never "NN beats BS" (`evaluation.verdict`, ADR-0004); reprice
   error only, no Sharpe/P&L/DSR anywhere (ADR-0005).
 - **Entrypoints.** Offline `train.train_synthetic_mlp` (synthetic → MLP → ONNX +
   `RunManifest`), the `serve.run_compare` backend entrypoint, lazy Plotly figures
   (`plots`), and a Typer CLI (`nn-vs-bs train | price | compare`).
 - **Tests & CI.** Seeded fixtures (`bs_grid`, `synthetic_chain`, `near_atm`) and a
-  partitioned suite (unit / parity / property / regression / integration) — 214
+  partitioned suite (unit / parity / property / regression / integration) - 214
   tests, 91% coverage. CI runs `ruff` + strict `mypy` + `pytest --cov-fail-under=85`
-  on 3.11/3.12/3.13, plus the `no-ai-attribution` commit guard.
+  on 3.11/3.12/3.13.
 - **Docs.** README with honest framing + actual synthetic metrics + Validation table
   + Reproduce block + Limitations + references; `docs/DESIGN.md` and ADRs 0001-0005;
   `CITATION.cff`.
