@@ -112,8 +112,13 @@ lean serve path, lazily loaded, with a missing/corrupt artifact surfaced as an
 ### `evaluation/`
 
 `reprice.py` computes per-quote reprice RMSE/MAE overall and sliced by moneyness.
-`dm.py` is the Diebold-Mariano (1995) test on the paired per-quote loss
-differential. `verdict.py` is a **pure function** mapping
+`dm.py` is the Diebold-Mariano-West (1995) test on the paired per-quote loss
+differential, using a **long-run / Newey-West (HAC) variance** for the standard
+error (a Bartlett-weighted sum of autocovariances out to a data-driven lag) — the
+loss differential is serially correlated across near-duplicate strikes/expiries, so
+the iid sample variance would understate the sampling variance and inflate the
+statistic; `max_lag=0` reduces it exactly to the iid estimator. `verdict.py` is a
+**pure function** mapping
 `(bs_rmse, nn_rmse, dm_pvalue, data_source, sanity_band)` to a fixed verdict enum —
 and it has **no** "NN beats BS" branch on synthetic data
 ([ADR-0004](decisions/0004-nn-recovers-bs-not-beats.md),
@@ -152,8 +157,12 @@ The reported metric is **out-of-sample reprice error** — never a P&L or Sharpe
 The compute core guarantees, and tests enforce:
 
 1. **No target-in-features.** Implied vol (a Black-Scholes inversion of the target
-   price) and the raw price are forbidden columns; `assert_no_leakage` raises a
-   `LeakageError` if either reaches the model.
+   price) and the raw price must never reach the model. `assert_no_leakage` enforces
+   a **positive allowlist** — it raises a `LeakageError` for any column outside the
+   permitted feature set (so a relabeled-IV or arbitrary extra column is rejected,
+   not just literally-named `iv`/`price`). The `realized_vol` feature is a single
+   scalar from the **underlying's** return history (`realized_vol_for_chain`), never
+   the per-contract chain `sigma`/IV smile.
 2. **No future-in-train.** `quote_date_group_split` returns folds with
    `max(quote_date[train]) < min(quote_date[test])` — never a random split.
 3. **Scaler fit-on-train-only.** The `StandardScaler` lives inside the Pipeline, so
