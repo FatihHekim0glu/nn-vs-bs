@@ -13,7 +13,7 @@ same underlying, on the same day, priced off the same volatility surface, differ
 a smooth, near-deterministic amount. A naive `train_test_split` that shuffles
 contracts randomly would scatter these near-duplicates across the train and test
 folds. The model would then "predict" a test contract that is essentially a copy of
-a contract it trained on — a look-ahead leak that inflates out-of-sample accuracy
+a contract it trained on, a look-ahead leak that inflates out-of-sample accuracy
 and would make even a trivial model look excellent.
 
 The correct out-of-sample question is: *given the surface up to some date, how well
@@ -32,7 +32,7 @@ Real chains are split by **quote date as the group key**, with an **embargo**.
    `max(quote_date[train_idx]) < min(quote_date[test_idx])`.
 
 The test fold is therefore strictly **in the future** of the train fold, and every
-contract from a given quote date lands entirely in one fold — never split across the
+contract from a given quote date lands entirely in one fold, never split across the
 boundary.
 
 ## Consequences

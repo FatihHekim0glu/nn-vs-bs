@@ -1,4 +1,4 @@
-# ADR-0005: Reprice error only — no Sharpe, no P&L, no DSR, anywhere
+# ADR-0005: Reprice error only, no Sharpe, no P&L, no DSR, anywhere
 
 - **Status:** Accepted
 - **Date:** 2026-06-17
@@ -19,7 +19,7 @@ option prices. A reprice-accuracy improvement is **not** a trading edge: knowing
 contract is "mispriced" by a constant-vol model says nothing about whether you can
 capture that gap after spreads, hedging error, and transaction costs.
 
-Any Sharpe, P&L, or DSR computed here would therefore be a **fabricated statistic** —
+Any Sharpe, P&L, or DSR computed here would therefore be a **fabricated statistic**:
 a number with the form of a performance metric but no underlying strategy to back it.
 Publishing one would be exactly the kind of over-claim this project is built to
 avoid.
@@ -33,7 +33,7 @@ The comparison reports **reprice error only**:
 - The **Diebold-Mariano (1995)** test on the paired per-quote reprice-error series.
 
 The response `summary` dataclass (`serve.CompareSummary`) contains *only* reprice
-fields — `bs_rmse`, `nn_rmse`, `mae_bs`, `mae_nn`, `dm_stat`, `dm_pvalue`,
+fields: `bs_rmse`, `nn_rmse`, `mae_bs`, `mae_nn`, `dm_stat`, `dm_pvalue`,
 `nn_recovers_bs`, `verdict`, `n_quotes`, `data_source`. There is deliberately **no**
 Sharpe / P&L / DSR field, no returns series, and no position. The README, the
 verdict rationales, and the frontend caption all state plainly that no tradable edge
@@ -46,6 +46,6 @@ is claimed.
 - **Positive.** The honest framing is consistent end-to-end: docstrings, the verdict
   enum, the API contract, and the UI all say "reprice accuracy only."
 - **Cost.** The headline is less flashy than a Sharpe would be. That is the correct
-  trade — a real reprice finding beats a fake performance number.
+  trade: a real reprice finding beats a fake performance number.
 - **Risk addressed.** "Dressing a pricing-accuracy result up as a trading edge" is
   removed by construction.

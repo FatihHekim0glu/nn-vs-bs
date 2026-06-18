@@ -1,4 +1,4 @@
-# ADR-0003: A small sklearn MLP exported to ONNX — no torch in the container
+# ADR-0003: A small sklearn MLP exported to ONNX, no torch in the container
 
 - **Status:** Accepted
 - **Date:** 2026-06-17
@@ -19,21 +19,21 @@ container alongside the rest of the hosted tools. Two paths were available:
    Adam, configurable hidden layers and activations, trained on CPU in seconds, and
    exported cleanly to ONNX with **no torch anywhere**.
 
-Both paths ship the *same kind of artifact* — an ONNX graph served by
-`onnxruntime` — so the serve path is identical regardless of which trained the model.
+Both paths ship the *same kind of artifact*, an ONNX graph served by
+`onnxruntime`, so the serve path is identical regardless of which trained the model.
 
 ## Decision
 
 The model is a `sklearn.neural_network.MLPRegressor` (default hidden layers
 `(128, 64, 32)`, ReLU, Adam) wrapped in a `Pipeline` with a `StandardScaler` as the
 first step. The scaler-inside-the-Pipeline placement is what makes standardization
-**fit on the train fold only** — `pipeline.fit(X_train)` fits the scaler on train
+**fit on the train fold only**: `pipeline.fit(X_train)` fits the scaler on train
 statistics and `pipeline.predict(X_test)` merely applies them.
 
 The fitted Pipeline is exported to ONNX via **`skl2onnx`** (the `[nn]` extra) into
 `src/nnvsbs/artifacts/nn_vs_bs_mlp.onnx`, and served at inference time by
 **`onnxruntime`** (the `[serve]` extra). The serve container installs **`[data]` +
-`onnxruntime` only** — never torch, never `[all]`. `scikit-learn`, `skl2onnx`, and
+`onnxruntime` only**, never torch, never `[all]`. `scikit-learn`, `skl2onnx`, and
 `onnx` are imported **lazily** inside the train/export functions, so the package
 imports cleanly with only numpy present.
 
@@ -44,7 +44,7 @@ imports cleanly with only numpy present.
 - **Positive.** A single ONNX artifact is the contract between train and serve; the
   ONNX forward is parity-tested against the in-process sklearn Pipeline to `1e-5`, so
   the served model provably matches what was fitted.
-- **Positive.** Import purity holds — `python -c "import nnvsbs"` needs only numpy.
+- **Positive.** Import purity holds: `python -c "import nnvsbs"` needs only numpy.
 - **Cost.** The MLP is small and CPU-bound; it is not a large deep net. For this
   task (recovering a smooth Black-Scholes surface) that is more than sufficient, and
   a bigger net would only invite over-claiming.
