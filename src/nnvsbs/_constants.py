@@ -12,7 +12,7 @@ from typing import Final
 # quantcore-candidate: mirrors risk-metrics:src/riskmetrics/_constants.py
 
 #: Number of trading periods in a year for *daily* data. Used to annualize the
-#: underlying's *realized* volatility (``* sqrt(252)``) — a leakage-safe NN feature
+#: underlying's *realized* volatility (``* sqrt(252)``) - a leakage-safe NN feature
 #: (it is a function of the underlying's own returns, never of option prices). There
 #: is deliberately NO Sharpe / P&L here: this tool reports REPRICE error only.
 PERIODS_PER_YEAR: Final[int] = 252

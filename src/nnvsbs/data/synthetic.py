@@ -9,7 +9,7 @@ byte-identical chain.
 
 HONEST FRAMING: because the labels ARE Black-Scholes prices, a neural net fit to
 this chain can at best RECOVER the Black-Scholes surface (a sanity / convergence
-check, not an improvement — beating the data-generating process is impossible). The
+check, not an improvement - beating the data-generating process is impossible). The
 genuine smile-mispricing finding lives on REAL chains (:mod:`nnvsbs.data.chains`).
 
 ``numpy`` is a hard dependency; ``pandas`` (the ``[data]`` extra) is imported
@@ -132,7 +132,7 @@ def generate_synthetic_chain(
         surface), ``"put"``, or ``"both"`` (alternating, for parity exercises). With
         ``"both"`` the BS price is no longer a pure function of the leakage-free
         features (``kind`` is intentionally excluded), so the NN cannot fully recover
-        it — the default is a single right.
+        it - the default is a single right.
     seed:
         Master RNG seed (default ``7``).
 
@@ -196,7 +196,7 @@ def generate_synthetic_chain(
     sigma_arr = np.full(n_quotes, vol, dtype="float64")
 
     # Label every contract with its EXACT Black-Scholes price via the project's
-    # single hand-rolled kernel — the NN target is therefore BS-generated, so the
+    # single hand-rolled kernel - the NN target is therefore BS-generated, so the
     # NN can at best RECOVER this surface (a sanity check, not an edge). Calls and
     # puts are priced in their own vectorized batches because ``kind`` is scalar.
     prices = np.empty(n_quotes, dtype="float64")

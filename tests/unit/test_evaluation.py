@@ -1,8 +1,8 @@
 """Tests for the honest evaluation group: reprice, Diebold-Mariano, verdict.
 
-These pin the only legitimate metrics in the project — REPRICE ERROR (RMSE/MAE),
+These pin the only legitimate metrics in the project - REPRICE ERROR (RMSE/MAE),
 the Diebold-Mariano significance test on the paired error series, and the pure
-verdict truth table — and guard the honest framing: there is NO Sharpe / DSR /
+verdict truth table - and guard the honest framing: there is NO Sharpe / DSR /
 P&L anywhere (no strategy exists, so any such statistic would be fabricated).
 """
 
@@ -60,7 +60,7 @@ def test_reprice_errors_matches_manual_rmse_mae() -> None:
 
 @pytest.mark.unit
 def test_reprice_errors_rmse_geq_mae() -> None:
-    """RMSE >= MAE always holds (Jensen) — a sanity invariant on real errors."""
+    """RMSE >= MAE always holds (Jensen) - a sanity invariant on real errors."""
     rng = np.random.default_rng(0)
     target = rng.normal(10.0, 2.0, size=200)
     predicted = target + rng.normal(0.0, 0.5, size=200)
@@ -211,7 +211,7 @@ def test_dm_constant_offset_is_zero_variance() -> None:
     """Errors that differ by a constant under squared loss can still degenerate.
 
     A constant additive shift to *both* legs leaves the loss differential constant,
-    so the variance is zero and the statistic is undefined — the test must flag it
+    so the variance is zero and the statistic is undefined - the test must flag it
     rather than divide by zero.
     """
     err = np.array([0.2, 0.2, 0.2, 0.2])
@@ -274,7 +274,7 @@ def test_dm_uses_hac_variance_by_default() -> None:
 
     For a positively autocorrelated loss differential the HAC variance EXCEEDS the
     iid sample variance, so the default (HAC) DM statistic is strictly smaller in
-    magnitude than the lag-0 (iid) statistic — the serial-correlation correction the
+    magnitude than the lag-0 (iid) statistic - the serial-correlation correction the
     iid sample variance was missing. The default lag matches the Newey-West rule.
     """
     rng = np.random.default_rng(11)
@@ -298,7 +298,7 @@ def test_dm_uses_hac_variance_by_default() -> None:
     assert res_iid.hac_lag == 0
     # Same point estimate (mean differential), different standard error.
     assert abs(res_hac.dm_stat) < abs(res_iid.dm_stat)
-    # The HAC p-value is (weakly) larger — it does not over-reject.
+    # The HAC p-value is (weakly) larger - it does not over-reject.
     assert res_hac.p_value > res_iid.p_value
 
 
@@ -403,7 +403,7 @@ def test_verdict_synthetic_band_met_but_significant_is_not_a_beats_claim() -> No
     Recovery on synthetic data is keyed on the SANITY BAND, not the DM sign: the
     synthetic target IS the Black-Scholes price, so BS reprices its own labels with
     ~zero error and any nonzero NN error makes the DM gap trivially "significant"
-    against that perfect baseline. A band-met NN has RECOVERED the surface — a
+    against that perfect baseline. A band-met NN has RECOVERED the surface - a
     convergence statement, NOT a 'beats' claim (beating the data-generating process
     is impossible). Crucially the verdict is never a tradable-edge value.
     """

@@ -8,7 +8,7 @@ column is stamped so the leakage-free, group-by-quote-date split has well-define
 groups.
 
 KNOWN BLIND SPOT (documented in the README Limitations): yfinance exposes only the
-*current* chain — there is no historical option-quote archive — so the real-chain
+*current* chain - there is no historical option-quote archive - so the real-chain
 smile study is a point-in-time snapshot, not a panel over quote dates. A
 point-in-time underlying (PIT) hook is provided so a paid source (e.g. Polygon.io
 Options) can supply as-of underlyings later; with yfinance only the live spot is
@@ -29,7 +29,7 @@ if TYPE_CHECKING:  # pragma: no cover - typing only
     import pandas as pd
 
 #: Documented flat fallbacks used when the caller supplies no rate / dividend yield.
-#: They are deliberately simple constants (not a live curve) — the README Limitations
+#: They are deliberately simple constants (not a live curve) - the README Limitations
 #: call this out, and a paid source can supply an aligned curve via the ``r``/``q`` args.
 _DEFAULT_R: float = 0.03
 _DEFAULT_Q: float = 0.0
@@ -71,7 +71,7 @@ def load_option_chain(
         Optional as-of underlying spot overriding the live quote (PIT hook).
 
     OFFLINE DEGRADATION: when ``yfinance`` is not installed or the live fetch yields
-    no usable rows (no network / no API access — the reality of this environment),
+    no usable rows (no network / no API access - the reality of this environment),
     the loader falls back to a seeded synthetic Black-Scholes chain and returns the
     ``"synthetic"`` data-source tag, so callers always receive the canonical panel.
 
@@ -211,7 +211,7 @@ def _normalize_leg(
     expiry / rate / dividend / quote-date, and tags the option right. Rows with a
     non-positive or non-finite mid (dead/one-sided quotes) are dropped. ``sigma`` is
     filled with the leg's reported implied vol when present purely as carried
-    metadata — it is NEVER a model feature (the leakage guard lives downstream).
+    metadata - it is NEVER a model feature (the leakage guard lives downstream).
 
     Parameters
     ----------
@@ -241,8 +241,8 @@ def _normalize_leg(
     mid = _mid_price(bid, ask, last)
 
     # The per-contract implied volatility (the SMILE). It is carried purely as
-    # ANALYSIS METADATA — for drawing the smile and as the constant-vol BS reference
-    # — and is NEVER a model feature: IV is a Black-Scholes inversion of the target
+    # ANALYSIS METADATA - for drawing the smile and as the constant-vol BS reference
+    # - and is NEVER a model feature: IV is a Black-Scholes inversion of the target
     # mid price, so feeding it per-contract would leak the label. The leakage guard
     # (a positive allowlist) and the feature builder both enforce this downstream;
     # ``build_features`` derives the NN's ``realized_vol`` from the UNDERLYING's
@@ -257,7 +257,7 @@ def _normalize_leg(
             "T": float(t_years),
             "r": float(r),
             "q": float(q),
-            # ``sigma`` here is the per-contract option IMPLIED VOL (smile) — analysis
+            # ``sigma`` here is the per-contract option IMPLIED VOL (smile) - analysis
             # metadata / the constant-vol BS reference ONLY, never an NN input.
             "sigma": pd.to_numeric(implied_vol, errors="coerce").astype("float64"),
             "kind": kind,
@@ -369,7 +369,7 @@ def _mid_price(bid: pd.Series, ask: pd.Series, last: pd.Series) -> pd.Series:
     """Return a robust mid price from bid/ask, falling back to last trade.
 
     Uses ``(bid + ask) / 2`` where both sides are positive, else the last traded
-    price — so a one-sided or stale quote does not produce a zero/NaN mid.
+    price - so a one-sided or stale quote does not produce a zero/NaN mid.
 
     Parameters
     ----------

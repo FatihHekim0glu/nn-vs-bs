@@ -4,7 +4,7 @@ Runs the end-to-end training that produces the shipped artifact:
 
 1. Generate a seeded synthetic Black-Scholes chain (:mod:`nnvsbs.data.synthetic`).
 2. Build the non-circular feature matrix and the quote-date group split
-   (:mod:`nnvsbs.features.build`) — IV never enters; the scaler is fit on TRAIN
+   (:mod:`nnvsbs.features.build`) - IV never enters; the scaler is fit on TRAIN
    only inside the Pipeline.
 3. Fit the small sklearn MLP Pipeline (:mod:`nnvsbs.models.mlp`) on the train fold.
 4. Export the fitted Pipeline to ONNX via ``skl2onnx`` (NO torch) into
@@ -127,7 +127,7 @@ def train_synthetic_mlp(
 
     # 2. Non-circular features + the leakage-free quote-date split. The NN's
     # ``realized_vol`` feature is a single scalar from the UNDERLYING's return history
-    # (here a seeded GBM path at the chain's constant level) — NEVER the per-contract
+    # (here a seeded GBM path at the chain's constant level) - NEVER the per-contract
     # option implied vol. The positive allowlist guard rejects any non-permitted
     # column, so a renamed-IV leak cannot pass.
     realized_vol = realized_vol_for_chain(frame, seed=seed)

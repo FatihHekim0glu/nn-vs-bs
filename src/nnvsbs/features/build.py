@@ -9,13 +9,13 @@ the project's two correctness invariants:
    moneyness ``K/S``, time-to-expiry ``T``, the rate ``r``, the dividend yield
    ``q``, and a *realized/historical* volatility (estimated from the underlying's
    own past returns, NOT from option prices). The per-contract chain ``sigma`` (the
-   option implied volatility — the SMILE) is the label in disguise and is NEVER a
+   option implied volatility - the SMILE) is the label in disguise and is NEVER a
    feature: it is an analysis OUTPUT only. :func:`assert_no_leakage` is a hard
-   POSITIVE-ALLOWLIST guard called before fitting — it rejects any column not in
+   POSITIVE-ALLOWLIST guard called before fitting - it rejects any column not in
    :data:`FEATURE_COLUMNS`, so a leak cannot pass simply by being renamed.
 
 2. **No future-in-train.** Real chains are split by QUOTE DATE with an embargo
-   (a group split), never randomly — adjacent strikes/expiries on the same day are
+   (a group split), never randomly - adjacent strikes/expiries on the same day are
    near-duplicates, so a random split would leak. :func:`quote_date_group_split`
    returns index masks whose test fold is strictly in the future of its train fold.
 
@@ -53,7 +53,7 @@ if TYPE_CHECKING:  # pragma: no cover - typing only
 IntpArray: TypeAlias = NDArray[np.intp]
 
 #: The ordered, allowed NN feature columns. NOTE: ``sigma`` here is a
-#: *realized/historical* volatility from the underlying's own returns — it is NOT
+#: *realized/historical* volatility from the underlying's own returns - it is NOT
 #: the option-implied vol and is NOT a function of the target price.
 FEATURE_COLUMNS: tuple[str, ...] = (
     "moneyness",  # K / S
@@ -64,15 +64,15 @@ FEATURE_COLUMNS: tuple[str, ...] = (
 )
 
 #: The POSITIVE allowlist enforced by :func:`assert_no_leakage`. Only these column
-#: names may appear in the NN feature matrix. A name-only *blocklist* is theatre —
-#: an implied-vol column relabelled ``realized_vol`` would sail straight through it —
+#: names may appear in the NN feature matrix. A name-only *blocklist* is theatre,
+#: an implied-vol column relabelled ``realized_vol`` would sail straight through it,
 #: so the guard instead REJECTS any column that is not in this allowlist. (Identical
 #: to :data:`FEATURE_COLUMNS`; kept as a separate frozenset to make the guard's
 #: membership-test intent explicit and O(1).)
 ALLOWED_FEATURE_COLUMNS: frozenset[str] = frozenset(FEATURE_COLUMNS)
 
 #: A small, explicitly-named set of target-derived columns the guard calls out by
-#: name in its error message when one slips in (purely for a clearer diagnostic —
+#: name in its error message when one slips in (purely for a clearer diagnostic,
 #: the allowlist above is what actually enforces the invariant). ``sigma`` is the
 #: per-contract option implied vol (the smile), which inverts the target price.
 KNOWN_LEAKY_COLUMNS: frozenset[str] = frozenset(
@@ -103,7 +103,7 @@ def build_features(
         scalar applied to every row. ``None`` => derive it from a seeded GBM path at
         the chain's constant volatility level (the synthetic underlying), via
         :func:`realized_vol_for_chain`. The per-contract chain ``sigma`` (option IV)
-        is NEVER used here — that would leak the target price.
+        is NEVER used here - that would leak the target price.
 
     Returns
     -------
@@ -141,10 +141,10 @@ def build_features(
         if not bool(np.isfinite(arr).all()):
             raise ValidationError(f"{name} contains non-finite values.")
 
-    # Realized vol: the UNDERLYING's own volatility — a single scalar, never the
+    # Realized vol: the UNDERLYING's own volatility - a single scalar, never the
     # per-contract option implied vol (the chain ``sigma`` smile inverts the target
     # price). When the caller does not supply it we derive it from a seeded GBM path
-    # at the chain's constant level (the synthetic underlying) — NOT from ``sigma``.
+    # at the chain's constant level (the synthetic underlying) - NOT from ``sigma``.
     rv = realized_vol_for_chain(chain) if realized_vol is None else float(realized_vol)
     if not np.isfinite(rv):
         raise ValidationError(f"realized_vol must be finite, got {rv}.")
@@ -225,7 +225,7 @@ def quote_date_group_split(
     Implements invariant (2): sorts the unique quote dates, assigns the earliest
     ``train_frac`` of *dates* to train and the rest to test, drops ``embargo``
     quote dates straddling the boundary, and returns the corresponding row-index
-    masks. The test fold is therefore strictly later than the train fold — never a
+    masks. The test fold is therefore strictly later than the train fold - never a
     random split, since same-day strikes/expiries are near-duplicates.
 
     Parameters
@@ -320,12 +320,12 @@ def realized_vol_for_chain(
       return path is simulated at the chain's CONSTANT volatility *level* and the
       realized vol is estimated from that simulated underlying path. The level is
       read from the chain's constant ``sigma`` only as the GBM *parameter* of the
-      synthetic underlying's dynamics — it is **not** fed per-contract and it is not
+      synthetic underlying's dynamics - it is **not** fed per-contract and it is not
       an inversion of any option price (on synthetic data every contract shares one
       true vol, so this matches the data-generating process while staying a property
       of the underlying, not the option). The result is a single scalar with
       sampling noise, so the NN must RECOVER Black-Scholes from the geometry
-      (moneyness, T, r, q) plus this noisy vol — never invert a per-contract IV.
+      (moneyness, T, r, q) plus this noisy vol - never invert a per-contract IV.
 
     Parameters
     ----------
@@ -389,8 +389,8 @@ def _simulate_underlying_returns(
     The synthetic chain has no real price history, so the underlying's realized vol
     is estimated from a deterministic geometric-Brownian-motion path whose per-period
     volatility is ``vol_level / sqrt(periods_per_year)``. This keeps ``realized_vol``
-    a property of the (simulated) UNDERLYING — never an inversion of any option
-    price — while matching the constant-vol data-generating process up to sampling
+    a property of the (simulated) UNDERLYING - never an inversion of any option
+    price - while matching the constant-vol data-generating process up to sampling
     noise.
 
     Parameters
@@ -426,7 +426,7 @@ def _realized_vol_from_underlying_returns(
     """Annualized realized volatility from a series of underlying returns.
 
     The leak-safe estimator both paths share: ``std(returns) * sqrt(periods_per_year)``.
-    This is a function of the UNDERLYING's history only — never of option prices —
+    This is a function of the UNDERLYING's history only, never of option prices,
     so it is safe to use as a feature.
 
     Parameters

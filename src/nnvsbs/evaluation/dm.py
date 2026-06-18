@@ -11,12 +11,12 @@ HAC STANDARD ERROR: the loss differential is serially correlated (adjacent
 strikes/expiries on the same quote date are near-duplicates and share pricing
 errors), so the iid sample variance understates the true sampling variance of
 ``mean(d)`` and inflates the statistic. We therefore use the long-run / Newey-West
-(HAC) variance — a Bartlett-weighted sum of autocovariances out to a lag of order
-the horizon — for the standard error (Diebold & Mariano 1995; Newey & West 1987).
+(HAC) variance - a Bartlett-weighted sum of autocovariances out to a lag of order
+the horizon - for the standard error (Diebold & Mariano 1995; Newey & West 1987).
 With ``max_lag=0`` this reduces exactly to the iid estimator.
 
 HONEST FRAMING: on synthetic Black-Scholes data we EXPECT no significant difference
-(the NN is recovering the same surface BS generated) — a non-significant DM is the
+(the NN is recovering the same surface BS generated) - a non-significant DM is the
 convergence check, not a failure. The DM test compares REPRICE ERROR only; it is
 never a test of any tradable edge (none exists).
 
@@ -120,7 +120,7 @@ def diebold_mariano(
     ------
     ValidationError
         If the inputs are empty, mismatched in length, non-finite, ``max_lag`` is
-        negative, or the long-run variance is non-positive (the test is undefined —
+        negative, or the long-run variance is non-positive (the test is undefined,
         e.g. the two error series are identical under this loss).
     """
     from scipy import stats

@@ -31,6 +31,6 @@ VectorLike: TypeAlias = "pd.Series | NDArray[np.float64]"
 ChainLike: TypeAlias = "pd.DataFrame | NDArray[np.float64]"
 
 #: A 2-D feature matrix: rows indexed by quote, columns by engineered feature
-#: (moneyness, T, r, q, realized vol — NEVER implied vol). Accepted as a
+#: (moneyness, T, r, q, realized vol - NEVER implied vol). Accepted as a
 #: DataFrame or a 2-D ndarray; canonicalized to ``pd.DataFrame``.
 FeatureFrameLike: TypeAlias = "pd.DataFrame | NDArray[np.float64]"

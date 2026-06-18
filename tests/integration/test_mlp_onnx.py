@@ -3,11 +3,11 @@
 Covers this group's model contract:
 
 - **build_mlp_pipeline** produces a ``StandardScaler -> MLPRegressor`` Pipeline.
-- **fit-on-train-only** — perturbing test-fold (future) rows leaves the fitted
+- **fit-on-train-only** - perturbing test-fold (future) rows leaves the fitted
   scaler statistics unchanged (the scaler never sees the test fold).
 - **MLP fits the synthetic chain** to a reasonable RMSE (it RECOVERS the BS
-  surface — a sanity check, not an edge).
-- **ONNX vs sklearn parity** — the exported graph matches the in-process Pipeline
+  surface - a sanity check, not an edge).
+- **ONNX vs sklearn parity** - the exported graph matches the in-process Pipeline
   to ``1e-5``.
 - **OnnxPricer** loads and runs a tiny committed fixture ONNX and shape-matches.
 

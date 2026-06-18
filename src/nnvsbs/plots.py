@@ -1,19 +1,19 @@
 """Plotly figure builders (no Plotly dependency; the ``viz`` extra is for render).
 
-Each builder returns a plain ``dict`` shaped ``{"data": [...], "layout": {...}}`` —
+Each builder returns a plain ``dict`` shaped ``{"data": [...], "layout": {...}}``,
 the same Plotly-schema JSON the FastAPI layer serializes and the Next.js
-``PlotlyChart`` component renders — built directly from native Python types, so no
+``PlotlyChart`` component renders - built directly from native Python types, so no
 Plotly object ever crosses the API boundary and the builders do not import Plotly
 at all. Plotly/kaleido (the OPTIONAL ``viz`` extra) are only needed downstream to
 *render* these dicts to an image; importing this module has no side effects.
 
 The two figures back the honest story:
 
-- :func:`smile_figure` — IV (or price) vs moneyness for Black-Scholes, the NN, and
-  (on real chains) the market — the picture of the volatility smile and whether the
+- :func:`smile_figure` - IV (or price) vs moneyness for Black-Scholes, the NN, and
+  (on real chains) the market - the picture of the volatility smile and whether the
   NN tracks it.
-- :func:`error_by_moneyness_figure` — reprice error sliced by moneyness for BS vs
-  the NN — where constant-vol BS's smile mispricing shows up as a non-flat error.
+- :func:`error_by_moneyness_figure` - reprice error sliced by moneyness for BS vs
+  the NN - where constant-vol BS's smile mispricing shows up as a non-flat error.
 
 Importing this module has no side effects.
 """
@@ -165,7 +165,7 @@ def error_by_moneyness_figure(
 
     Takes the per-moneyness-bin error tables from
     :func:`nnvsbs.evaluation.reprice.reprice_errors_by_moneyness` for BS and the NN
-    and draws grouped bars of the chosen ``metric`` per bin — the visual of where
+    and draws grouped bars of the chosen ``metric`` per bin - the visual of where
     constant-vol BS's smile mispricing lives.
 
     Parameters

@@ -2,15 +2,15 @@
 
 Covers the two data-group deliverables:
 
-- :mod:`nnvsbs.data.synthetic` — the seeded Black-Scholes-labeled grid generator.
+- :mod:`nnvsbs.data.synthetic` - the seeded Black-Scholes-labeled grid generator.
   Tests assert *determinism* (a given seed reproduces a byte-identical chain),
   *BS-consistency* (every label is the exact Black-Scholes price of its row), the
   canonical panel schema, the discrete quote-date groups the leakage-free split
   needs, and the input-validation guardrails.
-- :mod:`nnvsbs.data.chains` — the live yfinance loader. Tests assert it *degrades
+- :mod:`nnvsbs.data.chains` - the live yfinance loader. Tests assert it *degrades
   to a synthetic chain offline* (yfinance absent / empty fetch), threads the
   requested rate/dividend through, honors the point-in-time (PIT) spot hook, and
-  builds the canonical panel from a faked yfinance chain — plus the bid/ask mid
+  builds the canonical panel from a faked yfinance chain - plus the bid/ask mid
   fallback logic.
 
 To stay decoupled from the (separately-implemented) Black-Scholes kernel, the
@@ -49,7 +49,7 @@ if TYPE_CHECKING:  # pragma: no cover - typing only
 
 
 # --------------------------------------------------------------------------- #
-# Reference Black-Scholes (test oracle only — NOT the shipped kernel)          #
+# Reference Black-Scholes (test oracle only - NOT the shipped kernel)          #
 # --------------------------------------------------------------------------- #
 def _reference_bs(
     s: object,
@@ -82,7 +82,7 @@ def patched_bs(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 # --------------------------------------------------------------------------- #
-# Synthetic generator — determinism, schema, BS-consistency, groups            #
+# Synthetic generator - determinism, schema, BS-consistency, groups            #
 # --------------------------------------------------------------------------- #
 @pytest.mark.unit
 def test_generate_returns_synthetic_chain_with_canonical_schema(patched_bs: None) -> None:
@@ -256,7 +256,7 @@ def test_mid_price_uses_bid_ask_then_falls_back_to_last() -> None:
 
 
 # --------------------------------------------------------------------------- #
-# Live loader — offline degradation, PIT hook, validation                      #
+# Live loader - offline degradation, PIT hook, validation                      #
 # --------------------------------------------------------------------------- #
 @pytest.mark.unit
 def test_loader_degrades_to_synthetic_offline(patched_bs: None) -> None:

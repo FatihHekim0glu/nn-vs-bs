@@ -9,7 +9,7 @@ Brent root find (``scipy.optimize.brentq``). Validated to ``1e-8`` against
 
 IMPLIED VOLATILITY IS AN ANALYSIS OUTPUT ONLY. It is a deterministic Black-Scholes
 inversion of the *target price*, so it must NEVER enter the neural-net feature
-matrix when the label is price — doing so would leak the label (see
+matrix when the label is price - doing so would leak the label (see
 :mod:`nnvsbs.features.build`). This module exists to *compute* the smile for
 plotting and diagnostics, not to feed the model.
 
@@ -175,7 +175,7 @@ def _solve_one(
 
     To stay well-conditioned the inversion is always done on the *out-of-the-money*
     right: an in-the-money price is dominated by its (vol-independent) intrinsic
-    value, so its time-value — where all the vega is — is a catastrophic
+    value, so its time-value - where all the vega is - is a catastrophic
     cancellation of two large numbers. Put-call parity gives the OTM counterpart's
     price exactly, with no loss of information, and the implied vol is identical.
 
@@ -226,7 +226,7 @@ def _solve_one(
     # Degenerate sigma -> 0 limit: if the price is at or below the model price at the
     # vol floor, no strictly-positive vol reproduces it (the objective has no sign
     # change), so report the floor. This is keyed on the *model* price at ``_SIGMA_LO``
-    # — NOT a slack on the intrinsic — so a legitimately tiny OTM price (still strictly
+    # - NOT a slack on the intrinsic - so a legitimately tiny OTM price (still strictly
     # above the floor price) is left for Newton/Brent, which recover the true vol.
     floor_price, _ = _bs_price_vega_scalar(_SIGMA_LO, s, k, t, r, q, kind=kind)
     if price <= floor_price:
@@ -253,8 +253,8 @@ def _newton(
     """Run analytic-vega Newton-Raphson; return ``None`` if it does not converge.
 
     Returns ``None`` (rather than raising) so the caller can transparently fall
-    back to the bracketed Brent solver. The step is rejected — triggering the
-    fallback — when vega underflows, the proposed ``sigma`` is non-positive or
+    back to the bracketed Brent solver. The step is rejected - triggering the
+    fallback - when vega underflows, the proposed ``sigma`` is non-positive or
     non-finite, or the iteration budget is exhausted without reaching ``tol``.
 
     Parameters
@@ -313,7 +313,7 @@ def _brent(
     Solves ``bs_price(sigma) - price == 0`` over ``[_SIGMA_LO, _SIGMA_HI]`` with
     ``scipy.optimize.brentq``. The objective is monotone increasing in ``sigma``
     (vega > 0), so a sign change is guaranteed once the target price is inside the
-    no-arbitrage bounds — which the caller has already verified.
+    no-arbitrage bounds - which the caller has already verified.
 
     Parameters
     ----------

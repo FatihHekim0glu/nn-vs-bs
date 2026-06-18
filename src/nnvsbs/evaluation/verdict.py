@@ -5,12 +5,12 @@ Diebold-Mariano result. It encodes the project's honest framing as a determinist
 truth table, so the README and the frontend badge cannot overclaim:
 
 - On SYNTHETIC Black-Scholes data the only legitimate positive outcome is
-  :attr:`RepriceVerdict.NN_RECOVERS_BS` — the NN's reprice RMSE is within a stated
+  :attr:`RepriceVerdict.NN_RECOVERS_BS` - the NN's reprice RMSE is within a stated
   sanity band of the BS label AND the DM test finds no significant difference.
   Beating the data-generating process is impossible, so there is no "NN beats BS"
   value on synthetic data.
 - On REAL chains the NN may achieve significantly lower out-of-sample reprice error
-  across moneyness (:attr:`RepriceVerdict.NN_PRICES_SMILE_BETTER`) — constant-vol BS
+  across moneyness (:attr:`RepriceVerdict.NN_PRICES_SMILE_BETTER`) - constant-vol BS
   systematically misprices the smile. This is a REPRICE-accuracy statement ONLY,
   never a tradable-P&L / Sharpe claim (no strategy exists).
 
@@ -31,18 +31,18 @@ class RepriceVerdict(StrEnum):
     """Possible headline verdicts for the NN-vs-BS reprice comparison.
 
     The values are stable string identifiers safe to serialize across the API
-    boundary and render in the frontend. NONE of them is a tradable-edge claim —
+    boundary and render in the frontend. NONE of them is a tradable-edge claim,
     every value is a statement about REPRICE ERROR only.
     """
 
     #: Synthetic sanity check passed: the NN's reprice RMSE is within the sanity
-    #: band of the Black-Scholes label and the DM test finds no significant gap —
+    #: band of the Black-Scholes label and the DM test finds no significant gap,
     #: the NN has RECOVERED the BS surface (a convergence check, not an edge).
     NN_RECOVERS_BS = "nn_recovers_bs"
 
     #: Real-chain finding: the NN has significantly LOWER out-of-sample reprice
     #: error than constant-vol BS (it prices the smile better). Reprice accuracy
-    #: only — never a tradable edge.
+    #: only - never a tradable edge.
     NN_PRICES_SMILE_BETTER = "nn_prices_smile_better"
 
     #: Black-Scholes reprices at least as well as the NN (the NN shows no
@@ -50,7 +50,7 @@ class RepriceVerdict(StrEnum):
     BS_AT_LEAST_AS_GOOD = "bs_at_least_as_good"
 
     #: The NN failed even to recover the BS surface on synthetic data (reprice RMSE
-    #: outside the sanity band) — a convergence FAILURE, surfaced honestly.
+    #: outside the sanity band) - a convergence FAILURE, surfaced honestly.
     NN_FAILED_TO_RECOVER = "nn_failed_to_recover"
 
 
@@ -106,12 +106,12 @@ def derive_verdict(
       error and any small-but-nonzero NN error makes the DM gap trivially
       "significant" against that perfect baseline. That degenerate gap is not
       evidence of underperformance, and beating the data-generating process is
-      impossible — so there is deliberately no "NN beats BS" outcome on synthetic
+      impossible - so there is deliberately no "NN beats BS" outcome on synthetic
       data.
     - **Real data**: if the NN has lower reprice RMSE AND the DM test is significant
       (``dm_pvalue < alpha``), return :attr:`RepriceVerdict.NN_PRICES_SMILE_BETTER`;
       otherwise :attr:`RepriceVerdict.BS_AT_LEAST_AS_GOOD`. This is a reprice-error
-      statement only — NEVER a tradable-edge claim.
+      statement only - NEVER a tradable-edge claim.
 
     Parameters
     ----------
@@ -120,7 +120,7 @@ def derive_verdict(
     dm_pvalue:
         The two-sided Diebold-Mariano p-value on the paired reprice errors.
     data_source:
-        ``"synthetic"`` or ``"yfinance"`` (real) — selects the rule branch.
+        ``"synthetic"`` or ``"yfinance"`` (real) - selects the rule branch.
     sanity_band:
         The synthetic reprice-RMSE sanity band the NN must reach to count as
         recovering BS (default ``1e-2``).
@@ -158,7 +158,7 @@ def derive_verdict(
         # "NN beats BS" branch. The DM test is reported for transparency but does NOT
         # gate recovery: the synthetic target IS the BS price, so BS reprices its own
         # labels with ~zero error and any nonzero NN error makes the DM gap trivially
-        # "significant" against that perfect baseline — not evidence of failure.
+        # "significant" against that perfect baseline - not evidence of failure.
         within_band = nn_rmse <= sanity_band
         if not within_band:
             return RepriceVerdictResult(
@@ -166,7 +166,7 @@ def derive_verdict(
                 nn_recovers_bs=False,
                 rationale=(
                     f"Synthetic: NN reprice RMSE {nn_rmse:.3g} exceeds the sanity band "
-                    f"{sanity_band:.3g} — the NN failed to recover the Black-Scholes surface."
+                    f"{sanity_band:.3g} - the NN failed to recover the Black-Scholes surface."
                 ),
             )
         dm_note = (
@@ -174,7 +174,7 @@ def derive_verdict(
             if not dm_significant
             else (
                 "the Diebold-Mariano gap is significant (p={p:.3g}) only because BS "
-                "reprices its own synthetic labels perfectly — not an edge"
+                "reprices its own synthetic labels perfectly - not an edge"
             )
         ).format(p=dm_pvalue)
         return RepriceVerdictResult(
@@ -182,21 +182,21 @@ def derive_verdict(
             nn_recovers_bs=True,
             rationale=(
                 f"Synthetic: NN reprice RMSE {nn_rmse:.3g} is within the sanity band "
-                f"{sanity_band:.3g} and {dm_note} — the NN recovered the BS surface "
+                f"{sanity_band:.3g} and {dm_note} - the NN recovered the BS surface "
                 "(a convergence check, not an edge)."
             ),
         )
 
     # Real chains: the NN may genuinely lower out-of-sample reprice error across
     # moneyness (constant-vol BS misprices the smile). This is a REPRICE-accuracy
-    # statement only — never a tradable-P&L / Sharpe claim.
+    # statement only - never a tradable-P&L / Sharpe claim.
     if nn_rmse < bs_rmse and dm_significant:
         return RepriceVerdictResult(
             verdict=RepriceVerdict.NN_PRICES_SMILE_BETTER,
             nn_recovers_bs=False,
             rationale=(
                 f"Real: NN reprice RMSE {nn_rmse:.3g} is below BS {bs_rmse:.3g} and the "
-                f"Diebold-Mariano test is significant (p={dm_pvalue:.3g}) — the NN prices "
+                f"Diebold-Mariano test is significant (p={dm_pvalue:.3g}) - the NN prices "
                 "the smile better out-of-sample (reprice accuracy only; no tradable edge "
                 "is claimed)."
             ),
@@ -206,7 +206,7 @@ def derive_verdict(
         nn_recovers_bs=False,
         rationale=(
             f"Real: BS reprice RMSE {bs_rmse:.3g} vs NN {nn_rmse:.3g} with Diebold-Mariano "
-            f"p={dm_pvalue:.3g} — no significant NN reprice improvement, so Black-Scholes is "
+            f"p={dm_pvalue:.3g} - no significant NN reprice improvement, so Black-Scholes is "
             "at least as good."
         ),
     )

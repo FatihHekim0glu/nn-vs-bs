@@ -2,10 +2,10 @@
 
 Covers the two correctness invariants this module enforces:
 
-1. **No target-in-features** — :func:`assert_no_leakage` rejects any implied-vol /
+1. **No target-in-features** - :func:`assert_no_leakage` rejects any implied-vol /
    price column, and :func:`build_features` only ever emits the non-circular
    :data:`FEATURE_COLUMNS` (moneyness, T, r, q, realized vol).
-2. **No future-in-train** — :func:`quote_date_group_split` returns folds whose test
+2. **No future-in-train** - :func:`quote_date_group_split` returns folds whose test
    dates are strictly later than every train date, with an embargo at the boundary.
 
 These use the seeded ``synthetic_chain`` fixture (a canonical panel with several
@@ -40,7 +40,7 @@ def test_build_features_emits_only_allowed_columns(synthetic_chain: pd.DataFrame
     feats = build_features(synthetic_chain)
     assert list(feats.columns) == list(FEATURE_COLUMNS)
     assert feats.shape == (synthetic_chain.shape[0], len(FEATURE_COLUMNS))
-    # The feature set is exactly the allowlist — nothing extra (no IV/price column).
+    # The feature set is exactly the allowlist - nothing extra (no IV/price column).
     assert set(feats.columns) == ALLOWED_FEATURE_COLUMNS
     assert not (set(feats.columns) & KNOWN_LEAKY_COLUMNS)
 
@@ -66,7 +66,7 @@ def test_build_features_realized_vol_comes_from_underlying_not_chain_sigma(
     This is the anti-leak invariant: the NN's realized_vol feature must come from the
     underlying's return history (a seeded GBM path at the chain's constant level on
     synthetic data), never from the chain's per-contract ``sigma`` (which on real data
-    is the option implied vol — a Black-Scholes inversion of the target price).
+    is the option implied vol - a Black-Scholes inversion of the target price).
     """
     feats = build_features(synthetic_chain)
     rv = feats["realized_vol"].to_numpy()
@@ -160,7 +160,7 @@ def test_assert_no_leakage_rejects_iv_relabeled_as_realized_vol(
 ) -> None:
     """The allowlist defeats a renamed IV leak: an EXTRA column is still rejected.
 
-    The previous name-only blocklist was theatre — an implied-vol column relabeled to
+    The previous name-only blocklist was theatre - an implied-vol column relabeled to
     an innocuous name would pass it. The positive allowlist rejects ANY column that is
     not one of the permitted features, so a leak cannot slip through by renaming. Here
     we smuggle the chain's per-contract IV in under an arbitrary extra column name.
@@ -284,7 +284,7 @@ def test_quote_date_split_clamps_to_keep_test_fold_nonempty() -> None:
     """With the minimum viable date count the clamp still yields a valid split.
 
     3 unique dates with ``embargo=1`` is exactly ``embargo + 2``: the clamp assigns
-    1 train date, embargoes 1, and leaves 1 test date — never an empty test fold.
+    1 train date, embargoes 1, and leaves 1 test date - never an empty test fold.
     """
     dates = pd.Series(
         pd.to_datetime(["2026-01-05", "2026-01-05", "2026-01-06", "2026-01-06", "2026-01-07"])
@@ -351,6 +351,6 @@ def test_quote_date_split_future_invariant_property(
             quote_dates, train_frac=train_frac, embargo=embargo
         )
     except InsufficientDataError:
-        return  # not enough dates for this (frac, embargo) combination — vacuously fine
+        return  # not enough dates for this (frac, embargo) combination - vacuously fine
     arr = quote_dates.to_numpy()
     assert arr[train_idx].max() < arr[test_idx].min()
